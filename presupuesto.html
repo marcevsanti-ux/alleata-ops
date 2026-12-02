@@ -4,7 +4,7 @@
 <script src="agent-auth.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Alleata · Presupuesto Operaciones v1.15.1</title>
+<title>Alleata · Presupuesto Operaciones v1.15.2</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -212,7 +212,7 @@
   <div class="login-box">
     <h2>💰 Presupuesto</h2>
     <p class="login-sub">Alleata · Acceso restringido</p>
-    <div style="position:absolute;bottom:12px;right:16px;font-size:10px;font-family:'JetBrains Mono',monospace;color:rgba(232,237,243,.2)">v1.15.1</div>
+    <div style="position:absolute;bottom:12px;right:16px;font-size:10px;font-family:'JetBrains Mono',monospace;color:rgba(232,237,243,.2)">v1.15.2</div>
     <div class="login-field">
       <label>Email</label>
       <input type="email" id="loginEmail" placeholder="tu@email.com" onkeydown="if(event.key==='Enter')doLogin()">
@@ -228,7 +228,7 @@
 
 <div id="appContent" style="display:none">
 <h1>💰 Presupuesto Operaciones</h1>
-<p class="sub">Alleata · 2026 <span style="font-family:'JetBrains Mono',monospace;background:var(--surface2);padding:1px 8px;border-radius:4px;border:1px solid var(--border2);font-size:10px;margin-left:6px">v1.15.1</span></p>
+<p class="sub">Alleata · 2026 <span style="font-family:'JetBrains Mono',monospace;background:var(--surface2);padding:1px 8px;border-radius:4px;border:1px solid var(--border2);font-size:10px;margin-left:6px">v1.15.2</span></p>
 
 <div class="toolbar">
   <div class="mes-bar" id="mesBar"></div>
@@ -2117,10 +2117,23 @@ async function caHandlePDF(input){
     // cantidades e importes.
     const pg=await pdf.getPage(1);
     const ct=await pg.getTextContent();
-    const text=ct.items.map(it=>it.str).join(' ');
+    let text=ct.items.map(it=>it.str).join(' ');
+
+    // Algunas facturas de CA vienen como imagen (el PDF solo trae texto en el pie de ARCA:
+    // CAE y vencimiento). Si no hay "Total General", se lee la página con OCR.
+    let porOCR=false;
+    if(!/Total\s+General/i.test(text)){
+      caShowMsg('El PDF no trae texto (es una imagen). Leyendo con OCR...','ok');
+      text=await caOcrPagina(pg);
+      porOCR=true;
+    }
 
     const fac=caParsePDF(text);
-    if(!fac){ caShowMsg('No se pudo leer el PDF de Correo Argentino.','err'); return; }
+    if(!fac){ caShowMsg('No se pudo leer el PDF de Correo Argentino'+(porOCR?' (ni con OCR). Probá con el PDF original que baja de Correo.':'.'),'err'); return; }
+    if(porOCR && !fac.cuadra){
+      caShowMsg('⛔ El OCR leyó importes que no cuadran (subtotal × IVA ≠ total). Probá con el PDF original de Correo o cargalo a mano.','err');
+      return;
+    }
 
     // Detectar mes de la factura y cambiar si difiere del seleccionado
     if(fac.mesFac && fac.mesFac!==caMesActual){
@@ -2146,7 +2159,9 @@ async function caHandlePDF(input){
       ['— Monto Alleata (nota, con IVA)', fmt(fac.totalAlleata)],
     ]);
 
-    if(!fac.cantidadAlleata){
+    if(porOCR){
+      caShowMsg('✓ Leída por OCR · Total REAL: '+fmt(fac.totalFactura)+' · Alleata: '+fac.cantidadAlleata+' envíos ('+fmt(fac.totalAlleata)+')'+(fac.lineasOk?'':' · ⚠️ no se leyeron todas las líneas: el monto Alleata (nota) es aproximado')+' · revisá el total contra la factura','ok');
+    } else if(!fac.cantidadAlleata){
       caShowMsg('⚠️ No se encontraron líneas de 2/4/6kg en esta factura — revisá si corresponde a Alleata.','err');
     } else {
       caShowMsg('✓ Factura leída · Total REAL: '+fmt(fac.totalFactura)+' · Alleata: '+fac.cantidadAlleata+' envíos ('+fmt(fac.totalAlleata)+')','ok');
@@ -2159,23 +2174,46 @@ async function caHandlePDF(input){
   }catch(e){ caShowMsg('Error: '+e.message,'err'); }
 }
 
+// Renderiza la página del PDF a imagen y la manda al mismo OCR (Google Vision vía Railway)
+// que usan COTO y el verificador de SIMs. Devuelve el texto en una sola línea.
+async function caOcrPagina(pg){
+  const vp=pg.getViewport({scale:3});
+  const cv=document.createElement('canvas');
+  cv.width=Math.round(vp.width); cv.height=Math.round(vp.height);
+  await pg.render({canvasContext:cv.getContext('2d'), viewport:vp}).promise;
+  const b64=cv.toDataURL('image/jpeg',0.92).split(',')[1];
+  const raw=await cotoCallVisionOCR(b64,'image/jpeg');
+  return String(raw||'').replace(/\s*\n\s*/g,' ');
+}
+
 function caParsePDF(text){
   try{
-    const numM=text.match(/N[°º]\s*(\d{4}-\d{8})/);
+    // El OCR suele leer mal "N°" (N”*, N?*…): se ancla al formato 0000-00000000.
+    const numM=text.match(/(\d{4}-\d{8})/);
     const numero=numM?numM[1]:'—';
 
-    const fechaM=text.match(/Fecha:\s*(\d{2})\.(\d{2})\.(\d{4})/);
+    const fechaM=text.match(/Fecha:\s*(\d{2})[.\/-](\d{2})[.\/-](\d{4})/);
     const fecha=fechaM?fechaM[1]+'/'+fechaM[2]+'/'+fechaM[3]:'—';
     const mesFac=fechaM?CA_MES_MAP[fechaM[2]]:null;
 
     const totalM=text.match(/Total\s+General\s*([\d.,]+)/i);
-    const totalFactura=totalM?logiParseNum(totalM[1]):0;
+    let totalFactura=totalM?logiParseNum(totalM[1]):0;
 
     const ivaM=text.match(/IVA\s*(\d+)\s*%/);
     const ivaPct=ivaM?parseFloat(ivaM[1]):21;
 
+    // Chequeo cruzado: Subtotal × (1+IVA) debe dar el Total General. Si falta el total,
+    // se busca el importe que sea exactamente el subtotal con IVA.
+    const subM=text.match(/Subtotal\s*([\d.,]+)/i);
+    const subFactura=subM?logiParseNum(subM[1]):0;
+    if(!totalFactura && subFactura){
+      const montos=(text.match(/\d{1,3}(?:\.\d{3})*,\d{2}/g)||[]).map(logiParseNum);
+      totalFactura=montos.find(v=>Math.abs(v-subFactura*(1+ivaPct/100))<=1)||0;
+    }
+    const cuadra=!!(subFactura && totalFactura && Math.abs(subFactura*(1+ivaPct/100)-totalFactura)<=1);
+
     // Líneas de detalle: "<cant> Paq.ar <descripcion> <peso>kg <precio> <descuento> <importe> IVA<n>"
-    const lineRe=/(\d+)\s+Paq\.ar\s+(.+?)\s+(\d+(?:,\d+)?)kg\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+IVA\d+/g;
+    const lineRe=/(\d+)\s+Pa[gq]\.?ar\s+((?:(?!\bIVA).)+?)\s+(\d+(?:,\d+)?)kg\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+IVA\S*/g;
     let m, lineas=[];
     while((m=lineRe.exec(text))){
       lineas.push({
@@ -2186,6 +2224,8 @@ function caParsePDF(text){
       });
     }
 
+    // ¿Las líneas leídas suman el subtotal? Si no, alguna línea no se leyó bien (típico del OCR)
+    const lineasOk=!subFactura || Math.abs(lineas.reduce((a,l)=>a+l.importe,0)-subFactura)<=1;
     const lineasAlleata=lineas.filter(l=>CA_PESOS_ALLEATA.includes(l.peso));
     const cantidadAlleata=lineasAlleata.reduce((s,l)=>s+l.cant,0);
     const subtotalAlleata=lineasAlleata.reduce((s,l)=>s+l.importe,0);
@@ -2194,7 +2234,7 @@ function caParsePDF(text){
 
     if(!totalFactura) return null;
 
-    return {numero, fecha, mesFac, totalFactura, ivaPct, cantidadAlleata, subtotalAlleata, ivaAlleata, totalAlleata};
+    return {numero, fecha, mesFac, totalFactura, ivaPct, cantidadAlleata, subtotalAlleata, ivaAlleata, totalAlleata, cuadra, lineasOk};
   }catch(e){ return null; }
 }
 
