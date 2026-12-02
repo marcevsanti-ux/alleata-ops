@@ -4,7 +4,7 @@
 <script src="agent-auth.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Alleata · Presupuesto Operaciones v1.15.3</title>
+<title>Alleata · Presupuesto Operaciones v1.15.4</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -212,7 +212,7 @@
   <div class="login-box">
     <h2>💰 Presupuesto</h2>
     <p class="login-sub">Alleata · Acceso restringido</p>
-    <div style="position:absolute;bottom:12px;right:16px;font-size:10px;font-family:'JetBrains Mono',monospace;color:rgba(232,237,243,.2)">v1.15.3</div>
+    <div style="position:absolute;bottom:12px;right:16px;font-size:10px;font-family:'JetBrains Mono',monospace;color:rgba(232,237,243,.2)">v1.15.4</div>
     <div class="login-field">
       <label>Email</label>
       <input type="email" id="loginEmail" placeholder="tu@email.com" onkeydown="if(event.key==='Enter')doLogin()">
@@ -228,7 +228,7 @@
 
 <div id="appContent" style="display:none">
 <h1>💰 Presupuesto Operaciones</h1>
-<p class="sub">Alleata · 2026 <span style="font-family:'JetBrains Mono',monospace;background:var(--surface2);padding:1px 8px;border-radius:4px;border:1px solid var(--border2);font-size:10px;margin-left:6px">v1.15.3</span></p>
+<p class="sub">Alleata · 2026 <span style="font-family:'JetBrains Mono',monospace;background:var(--surface2);padding:1px 8px;border-radius:4px;border:1px solid var(--border2);font-size:10px;margin-left:6px">v1.15.4</span></p>
 
 <div class="toolbar">
   <div class="mes-bar" id="mesBar"></div>
@@ -2143,11 +2143,10 @@ async function caHandlePDF(input){
     }
 
     // Duplicado
-    const facs=caFacturas[caMesActual]||[];
-    if(facs.find(f=>f.numero===fac.numero)){
-      caShowMsg('⚠️ Ya cargaste la factura '+fac.numero+' este mes.','err');
-      return;
-    }
+    // Si la factura ya estaba cargada (p. ej. se leyó mal la primera vez) se permite volver a
+    // subirla: al confirmar reemplaza a la anterior (la base hace upsert por número+mes).
+    const yaCargada=!!(caFacturas[caMesActual]||[]).find(f=>f.numero===fac.numero);
+    const aviso=yaCargada?'↻ Ya estaba cargada: al confirmar se reemplaza · ':'';
 
     document.getElementById('caZonePdf').classList.add('loaded');
     caShowPreview([
@@ -2161,11 +2160,11 @@ async function caHandlePDF(input){
     ]);
 
     if(porOCR){
-      caShowMsg('✓ Leída por OCR · Total REAL: '+fmt(fac.totalFactura)+' · Alleata: '+fac.cantidadAlleata+' envíos ('+fmt(fac.totalAlleata)+')'+(fac.lineasOk?'':' · ⚠️ no se leyeron todas las líneas: el monto Alleata (nota) es aproximado')+' · revisá el total contra la factura','ok');
+      caShowMsg(aviso+'✓ Leída por OCR · Total REAL: '+fmt(fac.totalFactura)+' · Alleata: '+fac.cantidadAlleata+' envíos ('+fmt(fac.totalAlleata)+')'+(fac.lineasOk?'':' · ⚠️ no se leyeron todas las líneas: el monto Alleata (nota) es aproximado')+' · revisá el total contra la factura','ok');
     } else if(!fac.cantidadAlleata){
-      caShowMsg('⚠️ No se encontraron líneas de 2/4/6kg en esta factura — revisá si corresponde a Alleata.','err');
+      caShowMsg(aviso+'⚠️ No se encontraron líneas de 2/4/6kg en esta factura — revisá si corresponde a Alleata.','err');
     } else {
-      caShowMsg('✓ Factura leída · Total REAL: '+fmt(fac.totalFactura)+' · Alleata: '+fac.cantidadAlleata+' envíos ('+fmt(fac.totalAlleata)+')','ok');
+      caShowMsg(aviso+'✓ Factura leída · Total REAL: '+fmt(fac.totalFactura)+' · Alleata: '+fac.cantidadAlleata+' envíos ('+fmt(fac.totalAlleata)+')','ok');
     }
 
     caRenderKPIs();
@@ -2263,7 +2262,7 @@ async function caGuardar(){
   if(isReadonlyBlocked()) return;
   const fac=caPendingFac; if(!fac) return;
   fac.adjuntos=await presupSubirAdjuntos([{file:fac._filePdf, etiqueta:'pdf'}], 'ca', caMesActual);
-  if(!caFacturas[caMesActual]) caFacturas[caMesActual]=[];
+  caFacturas[caMesActual]=(caFacturas[caMesActual]||[]).filter(f=>f.numero!==fac.numero);
   caFacturas[caMesActual].push(fac);
   reales['ca_'+caMesActual]=(caFacturas[caMesActual]||[]).reduce((s,f)=>s+f.totalFactura,0);
   if(!currentUser){
