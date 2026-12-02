@@ -4153,9 +4153,17 @@ function oriParseInvoiceText(text){
     const nroM=j.match(/Comp\.?\s*Nro:?\s*(\d{6,8})/i)||j.match(/\b(0000\d{4})\b/);
     const numero=nroM?nroM[1]:'—';
 
-    const emM=j.match(/Fecha\s+de\s+Emisi[oó]n:?\s*(\d{2})\/(\d{2})\/(\d{4})/i)||j.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    // pdf.js a veces entrega las etiquetas juntas y los valores después, en este orden:
+    // Desde · Hasta · Vto. pago · Emisión (así sale en las facturas de Oriontech).
+    // Si la etiqueta no queda pegada a su fecha, se usa ese bloque de 4 fechas seguidas.
+    const D='(\\d{2})\\/(\\d{2})\\/(\\d{4})';
+    const bloque=j.match(new RegExp(D+'\\s+'+D+'\\s+'+D+'\\s+'+D));
+    const emM=j.match(new RegExp('Fecha\\s+de\\s+Emisi[oó]n:?\\s*'+D,'i'))
+      ||(bloque?[null,bloque[10],bloque[11],bloque[12]]:null)
+      ||j.match(new RegExp(D));
     const fecha=emM?`${emM[1]}-${emM[2]}-${emM[3]}`:'—';
-    const perM=j.match(/Per[ií]odo\s+Facturado\s+Desde:?\s*(\d{2})\/(\d{2})\/(\d{4})/i);
+    const perM=j.match(new RegExp('Per[ií]odo\\s+Facturado\\s+Desde:?\\s*'+D,'i'))
+      ||(bloque?[null,bloque[1],bloque[2],bloque[3]]:null);
     const mesRef=perM||emM;
     const mesFactura=mesRef?(MESES_NUM[parseInt(mesRef[2],10)-1]||null):null;
 
