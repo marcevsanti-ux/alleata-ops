@@ -4,7 +4,7 @@
 <script src="agent-auth.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Alleata · Presupuesto Operaciones v1.15.4</title>
+<title>Alleata · Presupuesto Operaciones v1.16.0</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -212,7 +212,7 @@
   <div class="login-box">
     <h2>💰 Presupuesto</h2>
     <p class="login-sub">Alleata · Acceso restringido</p>
-    <div style="position:absolute;bottom:12px;right:16px;font-size:10px;font-family:'JetBrains Mono',monospace;color:rgba(232,237,243,.2)">v1.15.4</div>
+    <div style="position:absolute;bottom:12px;right:16px;font-size:10px;font-family:'JetBrains Mono',monospace;color:rgba(232,237,243,.2)">v1.16.0</div>
     <div class="login-field">
       <label>Email</label>
       <input type="email" id="loginEmail" placeholder="tu@email.com" onkeydown="if(event.key==='Enter')doLogin()">
@@ -228,7 +228,7 @@
 
 <div id="appContent" style="display:none">
 <h1>💰 Presupuesto Operaciones</h1>
-<p class="sub">Alleata · 2026 <span style="font-family:'JetBrains Mono',monospace;background:var(--surface2);padding:1px 8px;border-radius:4px;border:1px solid var(--border2);font-size:10px;margin-left:6px">v1.15.4</span></p>
+<p class="sub">Alleata · 2026 <span style="font-family:'JetBrains Mono',monospace;background:var(--surface2);padding:1px 8px;border-radius:4px;border:1px solid var(--border2);font-size:10px;margin-left:6px">v1.16.0</span></p>
 
 <div class="toolbar">
   <div class="mes-bar" id="mesBar"></div>
@@ -1388,6 +1388,7 @@ let amazonPendingFac  = null;
 let claroMesActual    = 'jun';
 let claroPendingXLS   = null;
 let claroPendingPDF   = null;
+let claroPendingDET   = null;   // detalle de factura (det_fact) leído, pendiente de confirmar
 let napseMesActual    = 'jun';
 let telecomMesActual  = 'jun';
 let telecomPendingPDF = null;
@@ -1488,6 +1489,7 @@ function openClaroModal(m) {
   document.getElementById('claroSub').textContent = MESES_LABEL[m]+' 2026 · Chips Alleata';
   claroPendingXLS = null;
   claroPendingPDF = null;
+  claroPendingDET = null;
   resetClaroForm();
   claroRenderKPIs();
   document.getElementById('claroBg').classList.add('open');
@@ -1497,11 +1499,11 @@ function closeClaroModal() {
   render();
 }
 function resetClaroForm() {
-  ['claroPrevPdf','claroPrevXls'].forEach(id=>{const e=document.getElementById(id);if(e){e.style.display='none';e.innerHTML='';}});
-  ['claroMsgPdf','claroMsgXls'].forEach(id=>{const e=document.getElementById(id);if(e){e.className='up-msg';e.textContent='';}});
-  ['claroPdfInp','claroXlsInp'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
-  ['claroZonePdf','claroZoneXls'].forEach(id=>{document.getElementById(id)?.classList.remove('loaded');});
-  ['claroPdfName','claroXlsName'].forEach(id=>{const e=document.getElementById(id);if(e){e.style.display='none';e.textContent='';}});
+  ['claroPrevPdf','claroPrevXls','claroPrevDet'].forEach(id=>{const e=document.getElementById(id);if(e){e.style.display='none';e.innerHTML='';}});
+  ['claroMsgPdf','claroMsgXls','claroMsgDet'].forEach(id=>{const e=document.getElementById(id);if(e){e.className='up-msg';e.textContent='';}});
+  ['claroPdfInp','claroXlsInp','claroDetInp'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  ['claroZonePdf','claroZoneXls','claroZoneDet'].forEach(id=>{document.getElementById(id)?.classList.remove('loaded');});
+  ['claroPdfName','claroXlsName','claroDetName'].forEach(id=>{const e=document.getElementById(id);if(e){e.style.display='none';e.textContent='';}});
   document.getElementById('claroBtnConfirm').style.display='none';
   const d=document.getElementById('claroDetail');if(d)d.style.display='none';
 }
@@ -1522,7 +1524,13 @@ function claroRenderKPIs() {
   if(!el)return;
   el.innerHTML=kpis.map(k=>`<div class="lk"><div class="lk-label">${k.label}</div><div class="lk-val ${k.cls}">${k.val}</div><div class="lk-sub">${k.sub}</div></div>`).join('');
   const aw=document.getElementById('claroAdjuntosWrap');
-  if(aw) aw.innerHTML=presupRenderAdjuntosConBoton(saved?.adjuntos, ['pdf','xls'], 'claroAdjuntarArchivo', m);
+  if(aw) aw.innerHTML=presupRenderAdjuntosConBoton(saved?.adjuntos, ['pdf','xls'], 'claroAdjuntarArchivo', m) + claroResumenDetFact(saved?.detalle?.detFact);
+}
+
+function claroResumenDetFact(d){
+  if(!d) return '';
+  const pl=CLARO_DET_PLANES_LINEA.map(k=>k+': '+(d.planes?.[k]?.lineas??0)).join(' · ');
+  return `<div style="margin-top:8px;font-size:11px;color:var(--text-muted)">🧮 Detalle de factura ${claroEsc(d.nro)}: <b style="color:var(--text)">${claroEsc(d.lineasSim)}</b> líneas SIM (${pl}) · ${claroEsc(d.lineasTotal)} líneas en total · total ${fmt(d.total)}</div>`;
 }
 
 // Mapeo columna → mes: la planilla tiene bloques de 6 cols por mes
@@ -1661,36 +1669,167 @@ async function claroHandlePDF(input) {
   } catch(e){ claroShowMsg('claroMsgPdf','Error: '+e.message,'err'); }
 }
 
+// ── Detalle de factura de Claro (det_fact) ──────────────────────────────────
+// CSV (";" y comillas) que baja el portal de Claro con el ícono "Detalle de factura": una fila por línea y
+// concepto. Viene en .csv.gz (se descomprime en el navegador). El "mes" es el del FIN del ciclo (23/09–22/10 → oct),
+// igual que el resto del módulo. La factura principal es la que más filas tiene; otros documentos que vengan
+// mezclados (ej. una nota de crédito) se informan aparte y no suman al total de la factura.
+const claroEsc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const CLARO_DET_PLANES_LINEA = ['CML15','CML16'];   // planes de SIM/chips (las "SIM terminales" de la planilla de Axel)
+
+async function claroLeerDetFile(file){
+  const buf=new Uint8Array(await file.arrayBuffer());
+  let bytes=buf;
+  if(buf[0]===0x1f && buf[1]===0x8b){
+    if(typeof DecompressionStream==='undefined') throw new Error('Este navegador no puede abrir .gz: descomprimilo y subí el .csv.');
+    const resp=new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')));
+    bytes=new Uint8Array(await resp.arrayBuffer());
+  }
+  return new TextDecoder('windows-1252').decode(bytes);
+}
+
+function claroParseDetFact(text){
+  const filas=text.split(/\r?\n/).filter(l=>l.trim());
+  if(filas.length<2) throw new Error('El archivo está vacío.');
+  const hdr=filas[0].replace(/;\s*$/,'').split(';').map(h=>h.trim().replace(/^"|"$/g,''));
+  const ix={}; hdr.forEach((h,i)=>{ix[h]=i;});
+  const need=['NRO_FACTURA','INICIO_CICLO','FIN_CICLO','LINEA','ID_PLAN','DESCRIPCION_CONCEPTO','MONTO_NETO','MONTO_IMPUESTOS','MONTO_TOTAL'];
+  if(need.some(c=>ix[c]===undefined)) throw new Error('No parece un "Detalle de factura" de Claro (faltan columnas).');
+  const num=v=>{ v=(v||'').trim(); if(!v) return 0; const n=parseFloat(v.replace(/\./g,'').replace(',','.')); return isNaN(n)?0:n; };
+  const rows=[];
+  for(let i=1;i<filas.length;i++){
+    const p=filas[i].replace(/;\s*$/,'').replace(/^"/,'').replace(/"$/,'').split('";"');
+    if(p.length<hdr.length) continue;
+    rows.push({
+      nro:p[ix.NRO_FACTURA], ini:p[ix.INICIO_CICLO], fin:p[ix.FIN_CICLO], linea:p[ix.LINEA], plan:p[ix.ID_PLAN],
+      neto:num(p[ix.MONTO_NETO]), imp:num(p[ix.MONTO_IMPUESTOS]), total:num(p[ix.MONTO_TOTAL]),
+    });
+  }
+  if(!rows.length) throw new Error('No se encontraron filas de detalle.');
+  const cuenta=new Map(); rows.forEach(r=>cuenta.set(r.nro,(cuenta.get(r.nro)||0)+1));
+  const nro=[...cuenta.entries()].sort((a,b)=>b[1]-a[1])[0][0];
+  const MES_MAP={'01':'ene','02':'feb','03':'mar','04':'abr','05':'may','06':'jun','07':'jul','08':'ago','09':'sep','10':'oct','11':'nov','12':'dic'};
+  const ppal=rows.filter(r=>r.nro===nro);
+  const fin=ppal[0].fin, ini=ppal[0].ini;
+  const mes=MES_MAP[(fin.split('/')[1]||'')]||null;
+  const lineas=new Set(), lineasSim=new Set(), planes={};
+  let neto=0, imp=0, total=0;
+  ppal.forEach(r=>{
+    neto+=r.neto; imp+=r.imp; total+=r.total; lineas.add(r.linea);
+    const pl=r.plan||'(sin plan)';
+    const o=planes[pl]||(planes[pl]={lineas:new Set(),neto:0,total:0});
+    o.lineas.add(r.linea); o.neto+=r.neto; o.total+=r.total;
+    if(CLARO_DET_PLANES_LINEA.includes(r.plan)) lineasSim.add(r.linea);
+  });
+  const otros=[]; cuenta.forEach((n,k)=>{ if(k!==nro){ otros.push({nro:k, filas:n, total:rows.filter(r=>r.nro===k).reduce((a,r)=>a+r.total,0)}); } });
+  const planesOut={}; Object.keys(planes).forEach(k=>{ planesOut[k]={lineas:planes[k].lineas.size, neto:Math.round(planes[k].neto*100)/100, total:Math.round(planes[k].total*100)/100}; });
+  let netoSim=0, totalSim=0; CLARO_DET_PLANES_LINEA.forEach(k=>{ if(planes[k]){ netoSim+=planes[k].neto; totalSim+=planes[k].total; } });
+  return {
+    nro, ini, fin, mes, filas:ppal.length,
+    lineasTotal:lineas.size, lineasSim:lineasSim.size,
+    planes:planesOut,
+    neto:Math.round(neto*100)/100, imp:Math.round(imp*100)/100, total:Math.round(total*100)/100,
+    totalSim:Math.round(totalSim*100)/100, netoSim:Math.round(netoSim*100)/100,
+    otros:otros.map(o=>({nro:o.nro, filas:o.filas, total:Math.round(o.total*100)/100})),
+    _lineasSim:lineasSim,   // solo en memoria (para comparar con el mes anterior): NO se guarda en la base
+  };
+}
+
+// Trae el det_fact del mes anterior (si quedó adjunto) para decir cuántas líneas entraron y salieron.
+async function claroDetMesAnterior(mes){
+  const i=CLARO_MES_ORDER.indexOf(mes);
+  if(i<1) return null;
+  const prev=CLARO_MES_ORDER[i-1];
+  const ad=(claroData[prev]?.adjuntos||[]).find(a=>a.tipo==='det' && a.url);
+  if(!ad) return null;
+  try{
+    const r=await fetch(ad.url); if(!r.ok) return null;
+    const f=new File([await r.blob()], ad.nombre||'det_fact.csv.gz');
+    return {mes:prev, res:claroParseDetFact(await claroLeerDetFile(f))};
+  }catch(e){ console.warn('[Claro det] no pude leer el mes anterior:',e); return null; }
+}
+
+async function claroHandleDET(input){
+  const file=input.files[0]; if(!file) return;
+  document.getElementById('claroDetName').textContent=file.name;
+  document.getElementById('claroDetName').style.display='block';
+  claroShowMsg('claroMsgDet','Leyendo detalle de factura...','ok');
+  try{
+    const res=claroParseDetFact(await claroLeerDetFile(file));
+    if(!res.mes) throw new Error('No pude detectar el mes del ciclo ('+res.fin+').');
+    if(res.mes!==claroMesActual){
+      claroMesActual=res.mes;
+      document.getElementById('claroSub').textContent=MESES_LABEL[res.mes]+' 2026 · Chips Alleata · (mes detectado del detalle)';
+    }
+    claroPendingDET={res, mes:res.mes, _fileDet:file};
+    document.getElementById('claroZoneDet').classList.add('loaded');
+    const filas=[
+      ['N° Factura', claroEsc(res.nro)],
+      ['Ciclo', claroEsc(res.ini)+' → '+claroEsc(res.fin)],
+      ['Mes imputado', MESES_LABEL[res.mes]+' 2026'],
+      ['Líneas facturadas (todas)', String(res.lineasTotal)],
+      ['Líneas SIM (CML15 + CML16)', String(res.lineasSim)+' · '+CLARO_DET_PLANES_LINEA.map(k=>k+': '+(res.planes[k]?.lineas||0)).join(' · ')],
+      ['Total factura (con imp.)', fmt(res.total)],
+    ];
+    res.otros.forEach(o=>filas.push(['Otro documento '+claroEsc(o.nro), fmt(o.total)+' (no suma al total)']));
+    // Coincidencia con lo ya cargado del mes
+    const g=claroData[res.mes];
+    let aviso='';
+    if(g && g.nroFac && g.nroFac!=='—'){
+      const tail=String(g.nroFac).split('-').pop().replace(/^0+/,'');
+      if(tail!==String(res.nro).replace(/^0+/,'')) aviso=' ⚠ El N° de factura no coincide con el cargado en el mes ('+g.nroFac+').';
+    }
+    claroShowPreview('claroPrevDet',filas);
+    claroShowMsg('claroMsgDet','✓ Detalle leído · imputado en '+MESES_LABEL[res.mes]+aviso, aviso?'err':'ok');
+    claroRenderKPIs();
+    claroCheckBtn();
+    // Comparación con el mes anterior (si quedó su detalle adjunto)
+    const ant=await claroDetMesAnterior(res.mes);
+    if(ant){
+      const a=ant.res._lineasSim, b=res._lineasSim;
+      let bajas=0, altas=0; a.forEach(l=>{ if(!b.has(l)) bajas++; }); b.forEach(l=>{ if(!a.has(l)) altas++; });
+      claroShowPreview('claroPrevDet',[...filas,
+        ['vs '+MESES_LABEL[ant.mes]+' (líneas SIM)', a.size+' → '+b.size+' · bajas: '+bajas+' · altas: '+altas]]);
+    } else if(CLARO_MES_ORDER.indexOf(res.mes)>0){
+      const prevLbl=MESES_LABEL[CLARO_MES_ORDER[CLARO_MES_ORDER.indexOf(res.mes)-1]];
+      const e=document.getElementById('claroPrevDet');
+      if(e) e.innerHTML+=`<div class="up-prow"><span class="pk">vs ${prevLbl}</span><span class="pv" style="color:var(--text-muted)">sin detalle de ${prevLbl} cargado: no se compara</span></div>`;
+    }
+  }catch(e){
+    claroPendingDET=null;
+    claroShowMsg('claroMsgDet','Error: '+e.message,'err');
+    claroCheckBtn();
+  }
+}
+
 function claroCheckBtn(){
   const btn=document.getElementById('claroBtnConfirm');
   const msg=document.getElementById('claroMsgConfirm');
   if(!btn) return;
   const hasXLS = !!claroPendingXLS;
   const hasPDF = !!claroPendingPDF;
+  const hasDET = !!claroPendingDET;
+  // Solo el detalle de factura: se puede guardar si el mes ya tiene su REAL cargado (se agrega, no se pisa nada).
+  const soloDet = hasDET && !hasXLS && !hasPDF && !!claroData[claroPendingDET.mes];
+  const habilitar=(txt)=>{ btn.style.display='block'; btn.disabled=false; btn.style.opacity='1'; btn.style.cursor='pointer'; btn.textContent=txt; };
+  const aviso=(txt)=>{
+    if(!msg) return;
+    if(!txt){ msg.style.display='none'; return; }
+    msg.style.display='block'; msg.style.color='#f59e0b'; msg.style.background='rgba(245,158,11,.1)'; msg.style.border='1px solid rgba(245,158,11,.2)'; msg.textContent=txt;
+  };
   if(hasXLS){
-    btn.style.display='block';
-    btn.disabled=false;
-    btn.style.opacity='1';
-    btn.style.cursor='pointer';
-    btn.textContent='✓ Confirmar y guardar REAL';
-    if(msg){
-      if(!hasPDF){
-        msg.style.display='block';
-        msg.style.color='#f59e0b';
-        msg.style.background='rgba(245,158,11,.1)';
-        msg.style.border='1px solid rgba(245,158,11,.2)';
-        msg.textContent='💡 Podés confirmar sin el PDF, pero se recomienda subirlo para trazabilidad.';
-      } else {
-        msg.style.display='none';
-      }
-    }
-  } else if(hasPDF){
+    habilitar('✓ Confirmar y guardar REAL');
+    aviso(!hasPDF ? '💡 Podés confirmar sin el PDF, pero se recomienda subirlo para trazabilidad.' : '');
+  } else if(soloDet){
+    habilitar('✓ Guardar detalle de factura en '+MESES_LABEL[claroPendingDET.mes]);
+    aviso('El REAL de '+MESES_LABEL[claroPendingDET.mes]+' ya está cargado: se agrega el detalle sin tocarlo.');
+  } else if(hasPDF || hasDET){
     btn.style.display='block';
     btn.disabled=true;
     btn.style.opacity='.5';
     btn.style.cursor='not-allowed';
     btn.textContent='⚠️ Falta la planilla de Axel (Excel)';
-    if(msg){ msg.style.display='none'; }
+    if(msg) msg.style.display='none';
   } else {
     btn.style.display='none';
     if(msg) msg.style.display='none';
@@ -1708,34 +1847,55 @@ async function claroAdjuntarArchivo(mes, tipo){
 
 async function claroGuardar(){
   if(isReadonlyBlocked()) return;
-  if(!claroPendingXLS) return;
-  // Usar mes del PDF si está disponible, sino el seleccionado
-  const m = claroPendingPDF?.mesFac || claroMesActual;
-  claroData[m]={
-    subtotalAlleata: claroPendingXLS.subtotalAlleata,
-    totalFactura:    claroPendingXLS.totalFactura,
-    detalle:         claroPendingXLS.detalle,
-    nroFac:          claroPendingPDF?.nroFac||'—',
-    fecha:           claroPendingPDF?.fecha||'—',
-    periodo:         claroPendingPDF?.periodo||'—',
-    totalFacPDF:     claroPendingPDF?.totalFac||0,
-    adjuntos: await presupSubirAdjuntos([
-      {file:claroPendingPDF?._filePdf, etiqueta:'pdf'},
-      {file:claroPendingXLS?._fileXls, etiqueta:'xls'},
-    ], 'claro', m),
-  };
-  reales['claro_'+m]=claroPendingXLS.subtotalAlleata;
+  if(!claroPendingXLS && !claroPendingDET) return;
+  // Usar mes del PDF si está disponible, sino el del detalle, sino el seleccionado
+  const m = claroPendingPDF?.mesFac || claroPendingDET?.mes || claroMesActual;
+  const prev = claroData[m] || null;
+  if(!claroPendingXLS && !prev) return;     // solo-detalle requiere que el mes ya esté cargado
+  // Resumen del detalle de factura (sin números de línea: solo cantidades e importes)
+  let detFact = prev?.detalle?.detFact || null;
+  if(claroPendingDET){
+    const r=claroPendingDET.res;
+    detFact={ nro:r.nro, ini:r.ini, fin:r.fin, lineasTotal:r.lineasTotal, lineasSim:r.lineasSim, planes:r.planes,
+              neto:r.neto, imp:r.imp, total:r.total, netoSim:r.netoSim, totalSim:r.totalSim, otros:r.otros };
+  }
+  const subidos = await presupSubirAdjuntos([
+    {file:claroPendingPDF?._filePdf, etiqueta:'pdf'},
+    {file:claroPendingXLS?._fileXls, etiqueta:'xls'},
+    {file:claroPendingDET?._fileDet, etiqueta:'det'},
+  ], 'claro', m);
+  if(claroPendingXLS){
+    claroData[m]={
+      subtotalAlleata: claroPendingXLS.subtotalAlleata,
+      totalFactura:    claroPendingXLS.totalFactura,
+      detalle:         detFact ? {...claroPendingXLS.detalle, detFact} : claroPendingXLS.detalle,
+      nroFac:          claroPendingPDF?.nroFac||'—',
+      fecha:           claroPendingPDF?.fecha||'—',
+      periodo:         claroPendingPDF?.periodo||'—',
+      totalFacPDF:     claroPendingPDF?.totalFac||0,
+      // Si no se sube un detalle nuevo, se conserva el que ya estaba adjunto.
+      adjuntos: [...(claroPendingDET ? [] : (prev?.adjuntos||[]).filter(a=>a.tipo==='det')), ...subidos],
+    };
+    reales['claro_'+m]=claroPendingXLS.subtotalAlleata;
+  } else {
+    // Solo el detalle de factura: se agrega al mes ya cargado.
+    claroData[m]={
+      ...prev,
+      detalle:  {...(prev.detalle||{}), detFact},
+      adjuntos: [...(prev.adjuntos||[]).filter(a=>a.tipo!=='det'), ...subidos],
+    };
+  }
   // Guardar en Supabase si hay sesión
   if(!currentUser){
-    claroShowMsg('claroMsgXls','⚠️ No hay sesión activa: se guardó solo en este navegador, NO en la base.','err');
+    claroShowMsg(claroPendingXLS?'claroMsgXls':'claroMsgDet','⚠️ No hay sesión activa: se guardó solo en este navegador, NO en la base.','err');
   } else {
     const ok=await claraSaveDB(m);
     if(!ok){
-      claroShowMsg('claroMsgXls','⛔ Error al guardar en la base de datos. Revisá la consola (F12).','err');
+      claroShowMsg(claroPendingXLS?'claroMsgXls':'claroMsgDet','⛔ Error al guardar en la base de datos. Revisá la consola (F12).','err');
       return;
     }
   }
-  showToast('✅ REAL Claro '+MESES_LABEL[m]+' guardado: '+fmt(claroPendingXLS.subtotalAlleata));
+  showToast(claroPendingXLS ? '✅ REAL Claro '+MESES_LABEL[m]+' guardado: '+fmt(claroPendingXLS.subtotalAlleata) : '✅ Detalle de factura de Claro '+MESES_LABEL[m]+' guardado');
   resetClaroForm();
   claroRenderKPIs();
   closeClaroModal();
@@ -5006,7 +5166,7 @@ async function presupSubirAdjuntos(archivos, proveedor, mes){
 
 function presupRenderAdjuntos(adjuntos){
   if(!adjuntos || !adjuntos.length) return '';
-  const iconos={pdf:'📄', xls:'📊', img:'🧾'};
+  const iconos={pdf:'📄', xls:'📊', img:'🧾', det:'🧮'};
   return `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${adjuntos.map(a=>
     `<a href="${a.url}" target="_blank" rel="noopener" style="font-size:10px;color:var(--teal);text-decoration:none;background:rgba(29,191,142,.08);border:1px solid rgba(29,191,142,.2);padding:3px 8px;border-radius:5px">${iconos[a.tipo]||'📎'} ${a.nombre}</a>`
   ).join('')}</div>`;
@@ -5021,7 +5181,7 @@ function presupRenderAdjuntos(adjuntos){
 // registro (normalmente el número de factura, o el mes para los proveedores
 // que guardan un solo registro por mes).
 function presupRenderAdjuntosConBoton(adjuntos, tipos, fnName, key){
-  const iconos={pdf:'📄', xls:'📊', img:'🧾'};
+  const iconos={pdf:'📄', xls:'📊', img:'🧾', det:'🧮'};
   const chips=(adjuntos||[]).map(a=>
     `<a href="${a.url}" target="_blank" rel="noopener" style="font-size:10px;color:var(--teal);text-decoration:none;background:rgba(29,191,142,.08);border:1px solid rgba(29,191,142,.2);padding:3px 8px;border-radius:5px">${iconos[a.tipo]||'📎'} ${a.nombre}</a>`
   ).join('');
@@ -5503,6 +5663,21 @@ logiAgregar = async function() {
         </div>
         <div class="up-preview" id="claroPrevXls"></div>
         <div class="up-msg" id="claroMsgXls"></div>
+      </div>
+      <div style="grid-column:1/-1">
+        <div class="up-title">🧮 Detalle de factura (CSV.GZ) <span style="font-weight:400;color:var(--text-muted)">· opcional</span></div>
+        <div class="up-zone" id="claroZoneDet"
+          ondragover="event.preventDefault();this.classList.add('drag')"
+          ondragleave="this.classList.remove('drag')"
+          ondrop="this.classList.remove('drag');claroHandleDET({files:event.dataTransfer.files});event.preventDefault()">
+          <input type="file" id="claroDetInp" accept=".gz,.csv" onchange="claroHandleDET(this)">
+          <div class="uz-icon">🧮</div>
+          <div class="uz-lbl">Soltá o seleccioná el detalle de factura</div>
+          <div class="uz-sub">*_det_fact.csv.gz (en el portal de Claro: ícono "Detalle de factura")</div>
+          <div class="uz-fn" id="claroDetName"></div>
+        </div>
+        <div class="up-preview" id="claroPrevDet"></div>
+        <div class="up-msg" id="claroMsgDet"></div>
       </div>
     </div>
 
