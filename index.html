@@ -11,7 +11,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>Alleata · Operaciones v4.7.124</title>
+<title>Alleata · Operaciones v4.7.125</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -412,7 +412,7 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
       <a href="#" onclick="doReset()" style="font-size:12px;color:var(--text-muted);text-decoration:none;">¿Olvidaste tu contraseña?</a>
     </div>
     <div style="text-align:center;margin-top:20px;font-family:'JetBrains Mono',monospace;font-size:9px;color:#fff;letter-spacing:1px;opacity:0.7;">
-      v4.7.124 · 18 nov 2026
+      v4.7.125 · 16 dic 2026
     </div>
   </div>
 </div>
@@ -530,6 +530,10 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
   <div class="nav-item" data-mod="epsa-envios" id="nav-epsa-envios" onclick="goTo('epsa-envios')" style="display:none">
     <div class="active-bar"></div><span class="nav-icon-wrap">📦</span> EPSA Envíos
   </div>
+  <!-- SLA Sugerido — cron de alleata-agent que escribe en Observaciones__c el SLA de EPSA vs Correo Argentino por CP (OTs en Configurar Terminal). Solo admin. -->
+  <div class="nav-item" data-mod="sla-sugerido" id="nav-sla-sugerido" onclick="goTo('sla-sugerido')" style="display:none">
+    <div class="active-bar"></div><span class="nav-icon-wrap">⏱️</span> SLA Sugerido
+  </div>
   <div class="sidebar-footer">
     <div class="user-chip">
       <div class="user-avatar" id="sideUserAvatar">?</div>
@@ -540,7 +544,7 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
     </div>
     <button class="logout-btn" onclick="doLogout()">← Cerrar sesión</button>
     <div style="margin-top:10px;font-family:'JetBrains Mono',monospace;font-size:9px;color:#fff;letter-spacing:1px;opacity:0.7;">
-      v4.7.124 · 18 nov 2026
+      v4.7.125 · 16 dic 2026
     </div>
   </div>
 </nav>
@@ -609,7 +613,7 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
         <div id="sf-sync-summary" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border2);font-size:11px;color:var(--text-muted);"></div>
       </div>
     </div>
-    <div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:#fff;margin-left:12px;opacity:0.7;">v4.7.124</div>
+    <div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:#fff;margin-left:12px;opacity:0.7;">v4.7.125</div>
   </div>
   <div class="content">
 
@@ -2576,6 +2580,46 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
   </div>
 </div>
 
+<div class="module" id="mod-sla-sugerido">
+  <div style="margin-bottom:14px">
+    <div class="sec-title"><div class="sec-dot" style="background:#00c896"></div>⏱️ SLA Sugerido — EPSA vs Correo Argentino por CP</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-top:4px">Cada 2 min el agente revisa las OT en <b>Configurar Terminal</b> y escribe en Observaciones (Salesforce) los días hábiles típicos de EPSA y Correo Argentino hasta el CP de la OT, para que el operador elija logística. Acá ves si está activo, qué hizo en la última corrida y podés simular o consultar un CP. No cambia estados ni logística.</div>
+  </div>
+
+  <div id="slas-banner" style="margin-bottom:12px;padding:8px 14px;border-radius:8px;font-size:12px;font-weight:700;background:var(--surface2);color:var(--text-muted)">Cargando estado…</div>
+
+  <div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      <b style="font-size:13px">Última corrida del cron</b>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-sm" style="width:auto;background:var(--surface2);color:var(--text);border:1px solid var(--border2)" onclick="slasCargar()">🔄 Actualizar</button>
+        <button class="btn btn-sm" id="slas-btn-run" style="width:auto" onclick="slasSimular()">▶️ Simular ahora (no escribe)</button>
+      </div>
+    </div>
+    <div id="slas-kpis" style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px"></div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px;background:var(--surface2)">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <b style="font-size:13px">Consultar un CP</b>
+      <input id="slas-cp" class="input" placeholder="Ej: B1602, X5147, S3000" style="width:200px" onkeydown="if(event.key==='Enter')slasConsultarCP()" autocomplete="off">
+      <button class="btn btn-sm" style="width:auto" onclick="slasConsultarCP()">🔍 Ver SLA</button>
+    </div>
+    <div id="slas-cp-res" style="margin-top:10px;font-size:12px;line-height:1.6"></div>
+  </div>
+
+  <div class="card" style="padding:0;overflow-x:auto">
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>OT</th><th>CP</th><th>Acción</th><th>Bloque</th></tr></thead>
+      <tbody id="slas-tbody">
+        <tr><td colspan="4" style="text-align:center;padding:30px;color:var(--text-muted)">Sin detalle todavía. Tocá “Simular ahora” para ver qué escribiría.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
 <div class="module" id="mod-zonas-amba">
 
   <div style="margin-bottom:14px">
@@ -4127,7 +4171,7 @@ function toggleSidebar(){
   const sbW=sb.classList.contains('collapsed')?60:224;
   main.style.marginLeft=sbW+'px';
   // Actualizar módulos outside si hay uno activo
-  const outsideMods=new Set(['ally','retencion','distri','terminales','instalaciones','recuperadas','zonas-amba','despacho-epsa','epsa-envios']);
+  const outsideMods=new Set(['ally','retencion','distri','terminales','instalaciones','recuperadas','zonas-amba','despacho-epsa','epsa-envios','sla-sugerido']);
   const activeOutside=document.querySelector('.module.active');
   if(activeOutside){
     const mod=activeOutside.id.replace('mod-','');
@@ -5473,7 +5517,7 @@ async function retRunScorer() {
   }
 }
 
-console.log('[Alleata v4.7.124] OK');
+console.log('[Alleata v4.7.125] OK');
 const SUPABASE_URL='https://njkstpfmcfhqxdadqbdy.supabase.co';
 const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5qa3N0cGZtY2ZocXhkYWRxYmR5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxNTkxMTksImV4cCI6MjA4ODczNTExOX0.7T0cZz1aGTWQZsjy7zeWsRWeG1SLw9y8cPK6RGVG8BA';
 const GEMINI_PROXY='https://njkstpfmcfhqxdadqbdy.supabase.co/functions/v1/gemini-proxy';
@@ -6977,7 +7021,7 @@ function showApp(){
     ['nav-sims','nav-envios','nav-rollout','nav-rollout-piloto','nav-rollout-vip','nav-terminal-trazabilidad','nav-store','nav-recuperadas',
      'nav-ally','nav-distri','nav-ajustes','nav-retencion','nav-terminales','nav-irreparables','nav-insumos','nav-versiones','nav-section-config',
      'nav-napse','nav-churn-producto','nav-hoja-ruta','nav-zonas-amba','nav-indicadores',
-     'nav-despacho-epsa','nav-epsa-envios','nav-presupuesto','nav-auditoria']
+     'nav-despacho-epsa','nav-epsa-envios','nav-sla-sugerido','nav-presupuesto','nav-auditoria']
       .forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display='none'; });
     // FIX 22/09: antes el customer quedaba clavado en Desinstalaciones sin
     // importar que modulos se le asignaran en Ajustes — a Rosario se le
@@ -7009,6 +7053,8 @@ function showApp(){
   if(navIndicadores&&(isAdmin||isCeo||modulos.includes('indicadores')))navIndicadores.style.display='flex';
   const navDespachoEpsa=document.getElementById('nav-despacho-epsa');
   if(navDespachoEpsa&&!isCeo&&(isAdmin||modulos.includes('despacho-epsa')))navDespachoEpsa.style.display='flex';
+  const navSlaSug=document.getElementById('nav-sla-sugerido');
+  if(navSlaSug&&isAdmin)navSlaSug.style.display='flex';
   const navEpsaEnvios=document.getElementById('nav-epsa-envios');
   if(navEpsaEnvios&&!isCeo&&!isCustomer&&(isAdmin||modulos.includes('epsa-envios')))navEpsaEnvios.style.display='flex';
   ['sims','envios','desinstalaciones','churn-producto','hoja-ruta','napse','store','recuperadas','rollout','rollout-piloto','rollout-vip','retencion','terminales','terminal-trazabilidad','versiones','irreparables','insumos','zonas-amba'].forEach(mod=>{
@@ -7116,13 +7162,13 @@ function buildDashCards(modulos,isAdmin,isCeo){
   try{ const _irr=new URLSearchParams(location.search).get('irr'); if(_irr){ history.replaceState(null,'',location.pathname); setTimeout(()=>{ goTo('irreparables'); window.Irr?.abrir(_irr); },400); } }catch(e){}
 }
 
-const MOD_INFO={home:'Dashboard',irreparables:'Irreparables — trazabilidad a SPP',insumos:'Insumos — stock, rótulos y compras',versiones:'Versiones — app por terminal (TEM + SF)',sims:'Verificador SIMs',envios:'Envíos',rollout:'Rollout','rollout-piloto':'Misión Rollout — Trazabilidad','rollout-vip':'Rollout VIP — seguimiento del ranking de Ventas',desinstalaciones:'Desinstalaciones','churn-producto':'Churn Producto — NAPSE / PRISMA / Sin Perfil','hoja-ruta':'Hoja de Ruta — por chofer',napse:'NAPSE — Logs VTOL',instalaciones:'Instalaciones SF',retencion:'Retención de Cuentas',ajustes:'Ajustes',ally:'Configuración Ally',distri:'Distribuidores',terminales:'Terminales — Logicalis','terminal-trazabilidad':'Trazabilidad Terminal — Logicalis + TEM',store:'Bancos — Terminales disponibles',presupuesto:'Presupuesto de Operaciones','zonas-amba':'Zonas AMBA — correcciones por CP',indicadores:'Indicadores Operaciones — Logística','despacho-epsa':'Despacho EPSA — colecta','epsa-envios':'EPSA Envíos — conciliación de guías'};
+const MOD_INFO={home:'Dashboard',irreparables:'Irreparables — trazabilidad a SPP',insumos:'Insumos — stock, rótulos y compras',versiones:'Versiones — app por terminal (TEM + SF)',sims:'Verificador SIMs',envios:'Envíos',rollout:'Rollout','rollout-piloto':'Misión Rollout — Trazabilidad','rollout-vip':'Rollout VIP — seguimiento del ranking de Ventas',desinstalaciones:'Desinstalaciones','churn-producto':'Churn Producto — NAPSE / PRISMA / Sin Perfil','hoja-ruta':'Hoja de Ruta — por chofer',napse:'NAPSE — Logs VTOL',instalaciones:'Instalaciones SF',retencion:'Retención de Cuentas',ajustes:'Ajustes',ally:'Configuración Ally',distri:'Distribuidores',terminales:'Terminales — Logicalis','terminal-trazabilidad':'Trazabilidad Terminal — Logicalis + TEM',store:'Bancos — Terminales disponibles',presupuesto:'Presupuesto de Operaciones','zonas-amba':'Zonas AMBA — correcciones por CP',indicadores:'Indicadores Operaciones — Logística','despacho-epsa':'Despacho EPSA — colecta','epsa-envios':'EPSA Envíos — conciliación de guías','sla-sugerido':'SLA Sugerido — EPSA vs Correo Argentino por CP'};
 
 function goTo(mod){
   const el=document.getElementById('nav-'+mod);
   if(el&&el.classList.contains('locked'))return;
   // Módulos que viven FUERA del .content div
-  const outsideMods=new Set(['ally','retencion','distri','terminales','instalaciones','recuperadas','zonas-amba','despacho-epsa','epsa-envios']);
+  const outsideMods=new Set(['ally','retencion','distri','terminales','instalaciones','recuperadas','zonas-amba','despacho-epsa','epsa-envios','sla-sugerido']);
   const contentEl=document.querySelector('.content');
   if(contentEl) contentEl.style.display=outsideMods.has(mod)?'none':'';
   document.querySelectorAll('.module').forEach(m=>{
@@ -7198,6 +7244,7 @@ function goTo(mod){
   }
   if(mod==='despacho-epsa')cargarDespachoEpsa();
   if(mod==='epsa-envios')epsaEnvInit();
+  if(mod==='sla-sugerido')slasCargar();
 }
 
 function refreshCurrentModule(){
@@ -21006,6 +21053,60 @@ function _epEsc(v){return String(v??'').replaceAll('&','&amp;').replaceAll('<','
 function _epStatus(msg, color){const el=document.getElementById('epenv-status');if(el){el.textContent=msg||'';el.style.color=color||'var(--text-muted)';}}
 
 function epsaEnvInit(){ /* nada que precargar: se trabaja sobre el archivo que suba el operador */ }
+
+// ── SLA Sugerido (16/12/2026) ── panel del cron de alleata-agent (automations/slaSugerido.js). Solo admin.
+function _slasEsc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function _slasKpi(label,val,color){return `<span style="padding:6px 10px;border-radius:8px;background:var(--surface2);border:1px solid var(--border2)"><span style="color:var(--text-muted)">${_slasEsc(label)}</span> <b style="${color?'color:'+color:''}">${_slasEsc(val)}</b></span>`;}
+function _slasHora(iso){ if(!iso) return '-'; try{return new Date(iso).toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});}catch(e){return iso;} }
+function _slasDetalle(det,verbo){
+  const tb=document.getElementById('slas-tbody'); if(!tb) return;
+  if(!det||!det.length){ tb.innerHTML='<tr><td colspan="4" style="text-align:center;padding:30px;color:var(--text-muted)">Nada para escribir en esta corrida (todas las OT ya tienen su bloque al día o no hay OT en Configurar Terminal).</td></tr>'; return; }
+  tb.innerHTML=det.map(d=>d.error
+    ?`<tr><td>${_slasEsc(d.ot)}</td><td>-</td><td style="color:#e5484d;font-weight:700">error</td><td>${_slasEsc(d.error)}</td></tr>`
+    :`<tr><td>${_slasEsc(d.ot)}</td><td>${_slasEsc(d.cp)}</td><td>${_slasEsc(d.accion||verbo||'')}</td><td><pre style="margin:0;white-space:pre-wrap;font-size:11px;font-family:'JetBrains Mono',monospace">${_slasEsc(d.bloque)}</pre></td></tr>`).join('');
+}
+async function slasCargar(){
+  const ban=document.getElementById('slas-banner'), k=document.getElementById('slas-kpis'); if(!ban) return;
+  try{
+    const r=await railwayFetch('/automations/sla-sugerido/estado'); const j=await r.json();
+    if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status));
+    const MODOS={on:['ACTIVO — escribe en Salesforce','#0a7d4f','#e3f8ee'],dry:['MODO PRUEBA (dry) — calcula pero NO escribe en Salesforce','#8a5a00','#fff4d6'],off:['APAGADO','#8a1f1f','#fde8e8']};
+    const m=MODOS[j.modo]||MODOS.dry;
+    ban.style.background=m[2]; ban.style.color=m[1];
+    ban.textContent=m[0]+(j.corriendo?' · corrida en curso…':'');
+    const u=j.ultima;
+    if(!u){ k.innerHTML='<span style="color:var(--text-muted)">Todavía no hay una corrida registrada desde el último arranque del agente (el cron corre cada 2 min; si no hay OT en Configurar Terminal sin bloque al día, no registra).</span>'; return; }
+    k.innerHTML=[
+      _slasKpi('Hora',_slasHora(u.en)),_slasKpi('Candidatas',u.candidatas),_slasKpi('Escritas',u.escritas,u.escritas?'#0a7d4f':''),
+      _slasKpi('Sin cambio',u.sinCambio),_slasKpi('Omitidas',u.omitidas),_slasKpi('Errores',u.errores,u.errores?'#e5484d':''),
+      _slasKpi('Duración',(u.ms??0)+' ms'),
+      j.muestras?_slasKpi('Histórico EPSA',j.muestras.epsa+' entregas'):'',j.muestras?_slasKpi('Histórico Correo',j.muestras.ca+' entregas'):''
+    ].join('');
+    _slasDetalle(u.detalle, u.modo==='on'?'escrita':'escribiría');
+  }catch(e){ ban.style.background='#fde8e8'; ban.style.color='#8a1f1f'; ban.textContent='No se pudo leer el estado: '+e.message+' (¿el agente está desplegado con SLA Sugerido y sos admin?)'; }
+}
+async function slasSimular(){
+  const b=document.getElementById('slas-btn-run'); if(b){b.disabled=true;b.textContent='Simulando…';}
+  try{
+    const r=await railwayFetch('/automations/sla-sugerido/run',{method:'POST',body:JSON.stringify({dryRun:true})}); const j=await r.json();
+    if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status));
+    document.getElementById('slas-kpis').innerHTML=[_slasKpi('Simulación',''),_slasKpi('Candidatas',j.candidatas),_slasKpi('Escribiría',j.escritas),_slasKpi('Sin cambio',j.sinCambio),_slasKpi('Sin datos',j.sinDatos),_slasKpi('Omitidas',j.omitidas),_slasKpi('Errores',j.errores,j.errores?'#e5484d':'')].join('');
+    _slasDetalle(j.detalle,'escribiría');
+  }catch(e){ showToastPortal('SLA Sugerido: '+e.message); }
+  finally{ if(b){b.disabled=false;b.textContent='▶️ Simular ahora (no escribe)';} }
+}
+async function slasConsultarCP(){
+  const cp=(document.getElementById('slas-cp').value||'').trim(), out=document.getElementById('slas-cp-res'); if(!cp||!out) return;
+  out.textContent='Consultando…';
+  try{
+    const r=await railwayFetch('/automations/sla-sugerido/cp/'+encodeURIComponent(cp)); const j=await r.json();
+    if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status));
+    if(!j.cp){ out.textContent='CP inválido: se espera letra + 4 dígitos (ej. B1602) o 4 dígitos.'; return; }
+    const NIV={cp:'mismo CP',zona:'CPs vecinos',provincia:'toda la provincia'};
+    const lin=(n,s)=>s?`<div><b>${_slasEsc(n)}:</b> típico ${s.mediana} días háb. (80% ≤ ${s.p80}) · ${s.n} entregas · ${NIV[s.nivel]||''}</div>`:`<div><b>${_slasEsc(n)}:</b> Sin historial</div>`;
+    out.innerHTML=`<div style="color:var(--text-muted)">CP ${_slasEsc(j.cp.cp)}</div>`+lin('Logística EPSA',j.epsa)+lin('Logística Correo Argentino',j.correo);
+  }catch(e){ out.textContent='Error: '+e.message; }
+}
 
 // Fecha Entrega "2026-10-14 18:41:47" (hora Argentina) → ISO con offset, para no perder 3 hs en timestamptz.
 function _epFechaEntrega(v){
