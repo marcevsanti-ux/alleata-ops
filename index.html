@@ -512,6 +512,9 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
   <div class="nav-item" data-mod="ally" id="nav-ally" onclick="goTo('ally')" style="display:none">
     <div class="active-bar"></div><span class="nav-icon-wrap">🤖</span> Config. Ally
   </div>
+  <div class="nav-item" data-mod="notificaciones" id="nav-notificaciones" onclick="goTo('notificaciones')" style="display:none">
+    <div class="active-bar"></div><span class="nav-icon-wrap">✉️</span> Notificaciones
+  </div>
   <!-- Módulo propio, separado de Config. Ally a propósito (13/08): Andres y
   Gonzalo necesitan cargar correcciones de CP/Zona sin tener acceso a
   Contactos/Grupos/Reglas de Ally (eso sigue siendo solo-admin). Se rige por
@@ -1413,6 +1416,25 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
       <tbody id="rvBody"></tbody>
     </table>
   </div>
+</div>
+
+<div class="module" id="mod-notificaciones">
+  <!-- Notificaciones (pedido 20/12): envío y recepción automática de mails por la casilla
+       operaciones@alleata.com.ar. El portal solo ADMINISTRA (reglas, plantillas, historial,
+       bandeja); el envío y la lectura (IMAP) los hace alleata-agent en Railway con las
+       credenciales en variables de entorno. Tablas: ver doc/setup_notificaciones.sql. -->
+  <div class="card" style="margin-bottom:14px;border-left:3px solid #fbbf24">
+    <div style="font-size:12px"><b>Casilla:</b> operaciones@alleata.com.ar · <span id="nfEstadoCasilla" style="color:#fbbf24">pendiente de conexión con el backend</span></div>
+    <div style="font-size:10px;color:var(--text-muted);margin-top:4px">Los envíos quedan en cola ("pendiente") hasta que alleata-agent los despache. Las credenciales de la casilla no se cargan acá: van como variables de entorno en Railway.</div>
+  </div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">
+    <button class="btn btn-sm" id="nfTabEnvios" onclick="nfTab('Envios')">📤 Historial de envíos</button>
+    <button class="btn btn-sm" id="nfTabReglas" onclick="nfTab('Reglas')">🔔 Reglas de envío</button>
+    <button class="btn btn-sm" id="nfTabPlantillas" onclick="nfTab('Plantillas')">📝 Plantillas</button>
+    <button class="btn btn-sm" id="nfTabEntrantes" onclick="nfTab('Entrantes')">📥 Entrantes</button>
+  </div>
+  <div id="nfMsg" style="font-size:11px;color:var(--text-muted);margin-bottom:8px"></div>
+  <div id="nfPanel"></div>
 </div>
 
 <div class="module" id="mod-rollout-piloto">
@@ -6102,6 +6124,209 @@ async function rvImportar(input) {
   }
 }
 
+// ── Notificaciones (pedido 20/12) ───────────────────────────────────────────
+// Admin de mails automáticos. Ver doc/setup_notificaciones.sql. El envío y la
+// lectura de la casilla los hace alleata-agent; acá solo se configura y se mira.
+let _nfTab = 'Envios';
+const nfEsc = t => String(t ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const NF_EVENTOS = ['manual','resumen_diario','sla_critico','rollout_vip_resumen','otro'];
+const NF_ACCIONES = ['guardar','importar_excel','avisar_ally','responder','ignorar'];
+const nfLista = s => String(s || '').split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+const nfFecha = d => d ? new Date(d).toLocaleString('es-AR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', timeZone:'America/Argentina/Buenos_Aires' }) : '—';
+const nfBadge = e => `<span class="badge ${e==='enviado'||e==='procesado' ? 'badge-green' : (e==='error' ? 'badge-red' : 'badge-teal')}">${nfEsc(e)}</span>`;
+
+function nfInit() {
+  if (currentProfile?.rol !== 'admin') { document.getElementById('nfPanel').innerHTML = '<div class="card">Solo administradores.</div>'; return; }
+  nfTab(_nfTab);
+}
+
+async function nfTab(tab) {
+  _nfTab = tab;
+  ['Envios','Reglas','Plantillas','Entrantes'].forEach(t => {
+    const b = document.getElementById('nfTab' + t);
+    if (b) { b.style.background = t === tab ? '' : 'var(--surface2)'; b.style.color = t === tab ? '' : 'var(--text-muted)'; }
+  });
+  const msg = document.getElementById('nfMsg'); msg.textContent = 'Cargando...';
+  try {
+    await ({ Envios: nfRenderEnvios, Reglas: nfRenderReglas, Plantillas: nfRenderPlantillas, Entrantes: nfRenderEntrantes })[tab]();
+    msg.textContent = '';
+  } catch (e) {
+    console.error('[Notificaciones]', e);
+    msg.innerHTML = `<span style="color:#f87171">⛔ ${nfEsc(e.message || e)}</span>${/does not exist|schema cache|Could not find/i.test(e.message || '') ? ' — falta correr doc/setup_notificaciones.sql en Supabase.' : ''}`;
+    document.getElementById('nfPanel').innerHTML = '';
+  }
+}
+
+// Modal genérico de alta/edición. campos: [{k,label,type:'text'|'textarea'|'select'|'checkbox',opts:[[valor,texto]]}]
+function nfModal(titulo, campos, valores, onGuardar) {
+  document.getElementById('nfModal')?.remove();
+  const ov = document.createElement('div');
+  ov.id = 'nfModal';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px';
+  const campo = c => {
+    const v = valores[c.k] ?? '';
+    const id = 'nff_' + c.k;
+    if (c.type === 'textarea') return `<textarea class="input" id="${id}" rows="7" style="width:100%;font-family:monospace;font-size:11px">${nfEsc(v)}</textarea>`;
+    if (c.type === 'select') return `<select class="input" id="${id}" style="width:100%">${c.opts.map(o => `<option value="${nfEsc(o[0])}"${String(o[0]) === String(v) ? ' selected' : ''}>${nfEsc(o[1])}</option>`).join('')}</select>`;
+    if (c.type === 'checkbox') return `<input type="checkbox" id="${id}"${v ? ' checked' : ''}>`;
+    return `<input class="input" id="${id}" value="${nfEsc(v)}" style="width:100%">`;
+  };
+  ov.innerHTML = `<div class="card" style="width:560px;max-width:100%;max-height:90vh;overflow:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b>${nfEsc(titulo)}</b>
+      <button onclick="document.getElementById('nfModal').remove()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:18px">×</button></div>
+    ${campos.map(c => `<label style="display:block;font-size:11px;color:var(--text-muted);margin:8px 0 3px">${nfEsc(c.label)}</label>${campo(c)}`).join('')}
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+      <button class="btn btn-sm" style="background:var(--surface2)" onclick="document.getElementById('nfModal').remove()">Cancelar</button>
+      <button class="btn btn-sm" id="nfGuardarBtn">Guardar</button></div></div>`;
+  document.body.appendChild(ov);
+  document.getElementById('nfGuardarBtn').onclick = async () => {
+    const out = {};
+    campos.forEach(c => { const el = document.getElementById('nff_' + c.k); out[c.k] = c.type === 'checkbox' ? el.checked : el.value.trim(); });
+    try { await onGuardar(out); ov.remove(); showToastPortal('✓ Guardado'); nfTab(_nfTab); }
+    catch (e) { showToastPortal('⛔ ' + (e.message || e)); console.error('[Notificaciones] guardar', e); }
+  };
+}
+
+const nfQuien = () => currentProfile?.nombre || currentUser?.email || null;
+async function nfBorrar(tabla, id) {
+  if (!confirm('¿Eliminar este registro?')) return;
+  const { error } = await sb.from(tabla).delete().eq('id', id);
+  if (error) { showToastPortal('⛔ ' + error.message); return; }
+  showToastPortal('✓ Eliminado'); nfTab(_nfTab);
+}
+async function nfToggle(tabla, id, activo) {
+  const { error } = await sb.from(tabla).update({ activo }).eq('id', id);
+  if (error) { showToastPortal('⛔ ' + error.message); return; }
+  showToastPortal(activo ? '✓ Activada' : '✓ Desactivada'); nfTab(_nfTab);
+}
+const nfAcciones = (tabla, id, activo) => `<div style="display:flex;gap:6px;white-space:nowrap">
+  <button class="btn btn-sm" style="background:var(--surface2)" onclick="nfEditar('${tabla}','${id}')">Editar</button>
+  <button class="btn btn-sm" style="background:var(--surface2)" onclick="nfToggle('${tabla}','${id}',${!activo})">${activo ? 'Desactivar' : 'Activar'}</button>
+  <button class="btn btn-sm" style="background:rgba(248,113,113,.12);color:#f87171" onclick="nfBorrar('${tabla}','${id}')">✕</button></div>`;
+const nfTabla = (cabeceras, filas, vacio) => `<div class="card" style="padding:0;overflow-x:auto"><table class="table"><thead><tr>${cabeceras.map(h => `<th>${h}</th>`).join('')}</tr></thead>
+  <tbody>${filas.length ? filas.join('') : `<tr><td colspan="${cabeceras.length}" style="text-align:center;color:var(--text-muted);padding:16px">${vacio}</td></tr>`}</tbody></table></div>`;
+
+// ── Historial de envíos ──
+async function nfRenderEnvios() {
+  const { data, error } = await sb.from('notif_envios').select('*').order('created_at', { ascending: false }).limit(100);
+  if (error) throw error;
+  document.getElementById('nfPanel').innerHTML = `
+    <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn btn-sm" onclick="nfEnvioManual()">✉️ Envío manual</button></div>
+    ${nfTabla(['Fecha','Para','Asunto','Estado','Detalle'], (data || []).map(r => `<tr>
+      <td class="mono" style="white-space:nowrap">${nfFecha(r.created_at)}</td>
+      <td style="font-size:11px">${nfEsc((r.destinatarios || []).join(', '))}</td>
+      <td>${nfEsc(r.asunto)}</td><td>${nfBadge(r.estado)}</td>
+      <td style="font-size:10px;color:var(--text-muted)">${r.estado === 'enviado' ? 'enviado ' + nfFecha(r.enviado_at) : nfEsc(r.error || 'en cola')}</td></tr>`),
+      'Todavía no hay envíos.')}`;
+}
+async function nfEnvioManual() {
+  const { data: pl } = await sb.from('notif_plantillas').select('id,nombre,asunto,cuerpo').eq('activo', true).order('nombre');
+  const porId = Object.fromEntries((pl || []).map(p => [p.id, p]));
+  nfModal('Envío manual (queda en cola)', [
+    { k: 'plantilla_id', label: 'Plantilla (opcional: copia asunto y cuerpo si los dejás vacíos)', type: 'select', opts: [['', '— ninguna —'], ...(pl || []).map(p => [p.id, p.nombre])] },
+    { k: 'destinatarios', label: 'Para (separados por coma)', type: 'text' },
+    { k: 'cc', label: 'CC (opcional)', type: 'text' },
+    { k: 'asunto', label: 'Asunto', type: 'text' },
+    { k: 'cuerpo', label: 'Cuerpo', type: 'textarea' },
+  ], {}, async v => {
+    const p = porId[v.plantilla_id] || {};
+    const para = nfLista(v.destinatarios);
+    const asunto = v.asunto || p.asunto, cuerpo = v.cuerpo || p.cuerpo;
+    if (!para.length || !asunto || !cuerpo) throw new Error('Faltan destinatarios, asunto o cuerpo.');
+    const { error } = await sb.from('notif_envios').insert({ plantilla_id: v.plantilla_id || null, destinatarios: para, cc: nfLista(v.cc), asunto, cuerpo, created_by: nfQuien() });
+    if (error) throw error;
+  });
+}
+
+// ── Reglas de envío ──
+async function nfRenderReglas() {
+  const [{ data, error }, { data: pl }] = await Promise.all([
+    sb.from('notif_reglas').select('*').order('created_at', { ascending: false }),
+    sb.from('notif_plantillas').select('id,nombre'),
+  ]);
+  if (error) throw error;
+  const nomPl = Object.fromEntries((pl || []).map(p => [p.id, p.nombre]));
+  window._nfReglas = data || [];
+  document.getElementById('nfPanel').innerHTML = `
+    <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn btn-sm" onclick="nfEditar('notif_reglas')">+ Nueva regla</button></div>
+    ${nfTabla(['Regla','Evento / horario','Plantilla','Destinatarios','Activa',''], window._nfReglas.map(r => `<tr>
+      <td style="font-weight:600">${nfEsc(r.nombre)}</td>
+      <td style="font-size:11px">${nfEsc(r.evento)}${r.horario ? ' · ' + nfEsc(r.horario) : ''}</td>
+      <td style="font-size:11px">${nfEsc(nomPl[r.plantilla_id] || '—')}</td>
+      <td style="font-size:11px">${nfEsc((r.destinatarios || []).join(', '))}</td>
+      <td>${r.activo ? '<span class="badge badge-green">sí</span>' : '<span class="badge badge-red">no</span>'}</td>
+      <td>${nfAcciones('notif_reglas', r.id, r.activo)}</td></tr>`), 'Todavía no hay reglas.')}`;
+}
+
+// ── Plantillas ──
+async function nfRenderPlantillas() {
+  const { data, error } = await sb.from('notif_plantillas').select('*').order('nombre');
+  if (error) throw error;
+  window._nfPlantillas = data || [];
+  document.getElementById('nfPanel').innerHTML = `
+    <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn btn-sm" onclick="nfEditar('notif_plantillas')">+ Nueva plantilla</button></div>
+    ${nfTabla(['Código','Nombre','Asunto','Activa',''], window._nfPlantillas.map(r => `<tr>
+      <td class="mono">${nfEsc(r.codigo)}</td><td style="font-weight:600">${nfEsc(r.nombre)}</td><td style="font-size:11px">${nfEsc(r.asunto)}</td>
+      <td>${r.activo ? '<span class="badge badge-green">sí</span>' : '<span class="badge badge-red">no</span>'}</td>
+      <td>${nfAcciones('notif_plantillas', r.id, r.activo)}</td></tr>`), 'Todavía no hay plantillas.')}
+    <div style="font-size:10px;color:var(--text-muted);margin-top:8px">Variables: escribí {{nombre}} en asunto o cuerpo; el backend las completa al armar cada envío.</div>`;
+}
+
+// ── Entrantes ──
+async function nfRenderEntrantes() {
+  const [{ data: ent, error }, { data: reg, error: e2 }] = await Promise.all([
+    sb.from('notif_entrantes').select('id,remitente,asunto,recibido_en,estado,resultado,adjuntos').order('recibido_en', { ascending: false }).limit(100),
+    sb.from('notif_reglas_entrantes').select('*').order('prioridad'),
+  ]);
+  if (error) throw error; if (e2) throw e2;
+  window._nfReglasEnt = reg || [];
+  document.getElementById('nfPanel').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div class="sec-title"><div class="sec-dot" style="background:var(--teal)"></div>Reglas para mails entrantes</div>
+      <button class="btn btn-sm" onclick="nfEditar('notif_reglas_entrantes')">+ Nueva regla</button></div>
+    ${nfTabla(['Regla','Remitente contiene','Asunto contiene','Acción','Activa',''], window._nfReglasEnt.map(r => `<tr>
+      <td style="font-weight:600">${nfEsc(r.nombre)}</td><td style="font-size:11px">${nfEsc(r.remitente_contiene || '—')}</td><td style="font-size:11px">${nfEsc(r.asunto_contiene || '—')}</td>
+      <td style="font-size:11px">${nfEsc(r.accion)}${r.parametros ? ' · ' + nfEsc(r.parametros) : ''}</td>
+      <td>${r.activo ? '<span class="badge badge-green">sí</span>' : '<span class="badge badge-red">no</span>'}</td>
+      <td>${nfAcciones('notif_reglas_entrantes', r.id, r.activo)}</td></tr>`), 'Sin reglas: los mails entrantes se guardan sin procesar.')}
+    <div class="sec-title" style="margin:18px 0 10px"><div class="sec-dot" style="background:var(--teal)"></div>Bandeja (últimos 100)</div>
+    ${nfTabla(['Recibido','De','Asunto','Adj.','Estado','Resultado'], (ent || []).map(r => `<tr>
+      <td class="mono" style="white-space:nowrap">${nfFecha(r.recibido_en)}</td><td style="font-size:11px">${nfEsc(r.remitente)}</td><td>${nfEsc(r.asunto)}</td>
+      <td class="mono">${(r.adjuntos || []).length || '—'}</td><td>${nfBadge(r.estado)}</td><td style="font-size:10px;color:var(--text-muted)">${nfEsc(r.resultado || '')}</td></tr>`), 'Todavía no llegó ningún mail.')}`;
+}
+
+// Alta / edición según la tabla.
+async function nfEditar(tabla, id) {
+  const cfg = {
+    notif_plantillas: { fuente: () => window._nfPlantillas, titulo: 'Plantilla', campos: () => [
+      { k: 'codigo', label: 'Código (único, sin espacios)', type: 'text' }, { k: 'nombre', label: 'Nombre', type: 'text' },
+      { k: 'asunto', label: 'Asunto', type: 'text' }, { k: 'cuerpo', label: 'Cuerpo', type: 'textarea' }, { k: 'activo', label: 'Activa', type: 'checkbox' }],
+      armar: v => ({ codigo: v.codigo.replace(/\s+/g, '_').toLowerCase(), nombre: v.nombre, asunto: v.asunto, cuerpo: v.cuerpo, activo: v.activo, updated_at: new Date().toISOString() }),
+      valida: v => v.codigo && v.nombre && v.asunto && v.cuerpo },
+    notif_reglas: { fuente: () => window._nfReglas, titulo: 'Regla de envío', campos: async () => {
+      const { data: pl } = await sb.from('notif_plantillas').select('id,nombre').order('nombre');
+      return [{ k: 'nombre', label: 'Nombre', type: 'text' }, { k: 'evento', label: 'Evento', type: 'select', opts: NF_EVENTOS.map(e => [e, e]) },
+        { k: 'plantilla_id', label: 'Plantilla', type: 'select', opts: [['', '— ninguna —'], ...(pl || []).map(p => [p.id, p.nombre])] },
+        { k: 'destinatarios', label: 'Para (separados por coma)', type: 'text' }, { k: 'cc', label: 'CC (opcional)', type: 'text' },
+        { k: 'horario', label: 'Horario HH:MM (hora Buenos Aires, solo programados)', type: 'text' }, { k: 'activo', label: 'Activa', type: 'checkbox' }]; },
+      armar: v => ({ nombre: v.nombre, evento: v.evento, plantilla_id: v.plantilla_id || null, destinatarios: nfLista(v.destinatarios), cc: nfLista(v.cc), horario: v.horario || null, activo: v.activo }),
+      valida: v => v.nombre && nfLista(v.destinatarios).length },
+    notif_reglas_entrantes: { fuente: () => window._nfReglasEnt, titulo: 'Regla de entrante', campos: () => [
+      { k: 'nombre', label: 'Nombre', type: 'text' }, { k: 'remitente_contiene', label: 'Remitente contiene (opcional)', type: 'text' },
+      { k: 'asunto_contiene', label: 'Asunto contiene (opcional)', type: 'text' }, { k: 'accion', label: 'Acción', type: 'select', opts: NF_ACCIONES.map(a => [a, a]) },
+      { k: 'parametros', label: 'Parámetros (opcional)', type: 'text' }, { k: 'activo', label: 'Activa', type: 'checkbox' }],
+      armar: v => ({ nombre: v.nombre, remitente_contiene: v.remitente_contiene || null, asunto_contiene: v.asunto_contiene || null, accion: v.accion, parametros: v.parametros || null, activo: v.activo }),
+      valida: v => v.nombre && (v.remitente_contiene || v.asunto_contiene) },
+  }[tabla];
+  const fila = id ? (cfg.fuente() || []).find(r => r.id === id) : null;
+  const valores = fila ? { ...fila, destinatarios: (fila.destinatarios || []).join(', '), cc: (fila.cc || []).join(', ') } : { activo: true };
+  nfModal((fila ? 'Editar ' : 'Nueva ') + cfg.titulo.toLowerCase(), await cfg.campos(), valores, async v => {
+    if (!cfg.valida(v)) throw new Error('Completá los campos obligatorios.');
+    const reg = cfg.armar(v);
+    const { error } = fila ? await sb.from(tabla).update(reg).eq('id', fila.id) : await sb.from(tabla).insert({ ...reg, created_by: nfQuien() });
+    if (error) throw error;
+  });
+}
+
 // ── Trazabilidad Terminal (pedido 28/09) ────────────────────────────────────
 // Cruza el historial de Logicalis (ya se guarda al confirmar el import de ese
 // módulo, ver termUpdateSF) con el historial de TEM (se importa acá mismo).
@@ -6980,6 +7205,8 @@ function showApp(){
   if(isAdmin){
     const navAlly=document.getElementById('nav-ally');
     if(navAlly) navAlly.style.display='flex';
+    const navNotif=document.getElementById('nav-notificaciones');
+    if(navNotif) navNotif.style.display='flex';
     // Distribuidores oculto (04/11/2026, pedido de marcelos): el módulo sigue en el código, solo no se muestra en el menú.
     // Para volver a mostrarlo: navDistri.style.display='flex'.
 
@@ -7172,7 +7399,7 @@ function buildDashCards(modulos,isAdmin,isCeo){
   try{ const _irr=new URLSearchParams(location.search).get('irr'); if(_irr){ history.replaceState(null,'',location.pathname); setTimeout(()=>{ goTo('irreparables'); window.Irr?.abrir(_irr); },400); } }catch(e){}
 }
 
-const MOD_INFO={home:'Dashboard',irreparables:'Irreparables — trazabilidad a SPP',insumos:'Insumos — stock, rótulos y compras',versiones:'Versiones — app por terminal (TEM + SF)',sims:'Verificador SIMs',envios:'Envíos',rollout:'Rollout','rollout-piloto':'Misión Rollout — Trazabilidad','rollout-vip':'Rollout VIP — seguimiento del ranking de Ventas',desinstalaciones:'Desinstalaciones','churn-producto':'Churn Producto — NAPSE / PRISMA / Sin Perfil','hoja-ruta':'Hoja de Ruta — por chofer',napse:'NAPSE — Logs VTOL',instalaciones:'Instalaciones SF',retencion:'Retención de Cuentas',ajustes:'Ajustes',ally:'Configuración Ally',distri:'Distribuidores',terminales:'Terminales — Logicalis','terminal-trazabilidad':'Trazabilidad Terminal — Logicalis + TEM',store:'Bancos — Terminales disponibles',presupuesto:'Presupuesto de Operaciones','zonas-amba':'Zonas AMBA — correcciones por CP',indicadores:'Indicadores Operaciones — Logística','despacho-epsa':'Despacho EPSA — colecta','epsa-envios':'EPSA Envíos — conciliación de guías','sla-sugerido':'SLA Sugerido — EPSA vs Correo Argentino por CP'};
+const MOD_INFO={home:'Dashboard',irreparables:'Irreparables — trazabilidad a SPP',insumos:'Insumos — stock, rótulos y compras',versiones:'Versiones — app por terminal (TEM + SF)',sims:'Verificador SIMs',envios:'Envíos',rollout:'Rollout','rollout-piloto':'Misión Rollout — Trazabilidad','rollout-vip':'Rollout VIP — seguimiento del ranking de Ventas',notificaciones:'Notificaciones — mails automáticos',desinstalaciones:'Desinstalaciones','churn-producto':'Churn Producto — NAPSE / PRISMA / Sin Perfil','hoja-ruta':'Hoja de Ruta — por chofer',napse:'NAPSE — Logs VTOL',instalaciones:'Instalaciones SF',retencion:'Retención de Cuentas',ajustes:'Ajustes',ally:'Configuración Ally',distri:'Distribuidores',terminales:'Terminales — Logicalis','terminal-trazabilidad':'Trazabilidad Terminal — Logicalis + TEM',store:'Bancos — Terminales disponibles',presupuesto:'Presupuesto de Operaciones','zonas-amba':'Zonas AMBA — correcciones por CP',indicadores:'Indicadores Operaciones — Logística','despacho-epsa':'Despacho EPSA — colecta','epsa-envios':'EPSA Envíos — conciliación de guías','sla-sugerido':'SLA Sugerido — EPSA vs Correo Argentino por CP'};
 
 function goTo(mod){
   const el=document.getElementById('nav-'+mod);
@@ -7211,6 +7438,7 @@ function goTo(mod){
   if(mod==='rollout')initRollout();
   if(mod==='rollout-piloto')loadRolloutPiloto();
   if(mod==='rollout-vip')rvInit();
+  if(mod==='notificaciones')nfInit();
   if(mod==='terminal-trazabilidad')ttInit();
   if(mod==='irreparables')window.Irr?.init();
   if(mod==='insumos')window.Ins?.init();
