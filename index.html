@@ -15,6 +15,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=IBM+Plex+Mono:wght@700&display=swap" rel="stylesheet">
 <style>
@@ -5991,7 +5992,10 @@ async function rvExportarExcel() {
   // Libro: Resumen + Todas las OT + OT en proceso + OT exitosas + Ranking completo (este último respeta zona y filtros).
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
   const wb = rvArmarLibro(todas, lista, filaDe);
-  XLSX.writeFile(wb, `Rollout_VIP_${hoy}.xlsx`);
+  const buf = await wb.xlsx.writeBuffer();
+  const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const a = document.createElement('a'); a.href = url; a.download = `Rollout_VIP_${hoy}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 // Clasificación de la OT de una terminal: 'exitosa' | 'proceso' | 'otros' | null (sin OT).
@@ -6004,10 +6008,9 @@ function rvClaseOt(r) {
   return 'otros';
 }
 
-// Función pura (filas → libro) para poder reusarla tal cual en el envío automático del backend.
+// Función pura (filas → libro ExcelJS) para poder reusarla tal cual en el envío automático del backend.
 // Cuentas = CUIT distintos; las OT se cuentan por número (varias terminales de un CUIT comparten OT).
 function rvArmarLibro(todas, lista, filaDe) {
-  const cortes = ['AMBA', 'INTERIOR'];
   const dist = (arr, f) => new Set(arr.map(f).filter(Boolean)).size;
   const m = (v) => Math.round(v / 1e5) / 10;
   const calc = (rs) => {
@@ -6015,53 +6018,90 @@ function rvArmarLibro(todas, lista, filaDe) {
     const por = c => rs.filter(r => rvClaseOt(r) === c);
     const vol = rs.reduce((a, r) => a + (Number(r.vol_total) || 0), 0);
     const volOt = conOt.reduce((a, r) => a + (Number(r.vol_total) || 0), 0);
+    const cuentas = dist(rs, r => r.cuit), cuentasOt = dist(conOt, r => r.cuit);
     return {
-      cuentas: dist(rs, r => r.cuit), terminales: rs.length,
-      cuentasOt: dist(conOt, r => r.cuit),
+      cuentas, terminales: rs.length, cuentasOt,
       proceso: dist(por('proceso'), r => r.ot_numero), exitosas: dist(por('exitosa'), r => r.ot_numero), otros: dist(por('otros'), r => r.ot_numero),
-      vol: m(vol), volOt: m(volOt),
-      avance: dist(rs, r => r.cuit) ? Math.round(1000 * dist(conOt, r => r.cuit) / dist(rs, r => r.cuit)) / 10 : 0,
+      vol: m(vol), volOt: m(volOt), avance: cuentas ? cuentasOt / cuentas : 0,
     };
   };
   const A = calc(todas.filter(r => r.zona === 'AMBA')), I = calc(todas.filter(r => r.zona === 'INTERIOR')), T = calc(todas);
   const corte = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' });
-  const fila = (t, k, suf = '') => [t, ...[A, I, T].map(x => (suf ? x[k] + suf : x[k]))];
-  const aoa = [
-    ['ROLLOUT VIP — Resumen'], ['Corte: ' + corte + ' (hora Buenos Aires) · ranking de Ventas'], [],
-    ['Indicador', 'AMBA', 'Interior', 'Total'],
-    fila('Cuentas en el ranking (CUIT)', 'cuentas'),
-    fila('Terminales en el ranking', 'terminales'),
-    [],
-    fila('Cuentas con OT', 'cuentasOt'),
-    ['   · Cuentas con OT AMBA', A.cuentasOt, '', ''],
-    ['   · Cuentas con OT Interior', '', I.cuentasOt, ''],
-    fila('OT en proceso', 'proceso'),
-    ['   · OT en proceso AMBA', A.proceso, '', ''],
-    ['   · OT en proceso Interior', '', I.proceso, ''],
-    fila('OT exitosas', 'exitosas'),
-    ...((A.otros + I.otros) ? [fila('OT en otros estados (fallidas, canceladas, etc.)', 'otros')] : []),
-    [],
-    fila('Volumen del ranking (M)', 'vol'),
-    fila('Volumen de cuentas con OT (M)', 'volOt'),
-    fila('Avance (% de cuentas con OT)', 'avance', ' %'),
-  ];
-  const resumen = XLSX.utils.aoa_to_sheet(aoa);
-  resumen['!cols'] = [{ wch: 46 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
-  const hoja = (rs) => {
+
+  const NAVY = 'FF0F172A', TEAL = 'FF1DBF8E', GRIS = 'FFF1F5F9', LINEA = 'FFE2E8F0';
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Alleata Ops';
+  const ws = wb.addWorksheet('Resumen', { views: [{ showGridLines: false }], properties: { outlineProperties: { summaryBelow: false } } });
+  ws.columns = [{ width: 48 }, { width: 14 }, { width: 14 }, { width: 14 }];
+  const borde = { bottom: { style: 'thin', color: { argb: LINEA } } };
+
+  ws.mergeCells('A1:D1');
+  Object.assign(ws.getCell('A1'), { value: '⭐ ROLLOUT VIP — Resumen' });
+  ws.getCell('A1').font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
+  ws.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
+  ws.getCell('A1').alignment = { vertical: 'middle', indent: 1 };
+  ws.getRow(1).height = 30;
+  ws.mergeCells('A2:D2');
+  ws.getCell('A2').value = 'Corte: ' + corte + ' (hora Buenos Aires) · ranking de Ventas';
+  ws.getCell('A2').font = { size: 10, color: { argb: 'FF64748B' } };
+  ws.getCell('A2').alignment = { indent: 1 };
+
+  const cab = ws.getRow(4);
+  cab.values = ['Indicador', 'AMBA', 'Interior', 'Total'];
+  cab.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: TEAL } }; c.alignment = { horizontal: c.col === 1 ? 'left' : 'right', indent: c.col === 1 ? 1 : 0 }; });
+  cab.height = 20;
+
+  // Fila principal (negrita, fondo gris) + hijas desplegables (AMBA / Interior), plegadas de entrada.
+  const principal = (titulo, v, fmt, hijas) => {
+    const r = ws.addRow([titulo, ...v]);
+    r.eachCell({ includeEmpty: true }, (c, i) => {
+      if (i > 4) return;
+      c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GRIS } }; c.border = borde;
+      if (i === 1) c.alignment = { indent: 1 }; else { c.alignment = { horizontal: 'right' }; if (fmt) c.numFmt = fmt; }
+    });
+    if (hijas) {
+      hijas.forEach(h => {
+        const hr = ws.addRow(['• ' + h[0], h[1], h[2], null]);
+        hr.outlineLevel = 1; hr.hidden = true;
+        Object.defineProperty(hr, 'collapsed', { get: () => false });   // ExcelJS lo marca solo; el flag va en la fila resumen
+        hr.eachCell({ includeEmpty: true }, (c, i) => {
+          if (i > 4) return;
+          c.font = { color: { argb: 'FF475569' } }; c.border = borde;
+          if (i === 1) c.alignment = { indent: 3 }; else c.alignment = { horizontal: 'right' };
+        });
+      });
+      Object.defineProperty(r, 'collapsed', { get: () => true });   // fila resumen (arriba): el botón de grupo arranca en "+"
+    }
+    return r;
+  };
+  principal('Cuentas en el ranking (CUIT)', [A.cuentas, I.cuentas, T.cuentas]);
+  principal('Terminales en el ranking', [A.terminales, I.terminales, T.terminales]);
+  principal('OT exitosas', [A.exitosas, I.exitosas, T.exitosas]);
+  principal('Cuentas con OT', [A.cuentasOt, I.cuentasOt, T.cuentasOt], null, [['Cuentas con OT AMBA', A.cuentasOt, null], ['Cuentas con OT Interior', null, I.cuentasOt]]);
+  principal('OT en proceso', [A.proceso, I.proceso, T.proceso], null, [['OT en proceso AMBA', A.proceso, null], ['OT en proceso Interior', null, I.proceso]]);
+  if (A.otros + I.otros) principal('OT en otros estados (fallidas, canceladas, etc.)', [A.otros, I.otros, T.otros]);
+  ws.addRow([]);
+  principal('Volumen del ranking (M)', [A.vol, I.vol, T.vol], '#,##0.0');
+  principal('Volumen de cuentas con OT (M)', [A.volOt, I.volOt, T.volOt], '#,##0.0');
+  principal('Avance (% de cuentas con OT)', [A.avance, I.avance, T.avance], '0.0%');
+  const nota = ws.addRow(['Las filas con • se despliegan con el botón + del margen izquierdo.']);
+  nota.getCell(1).font = { italic: true, size: 9, color: { argb: 'FF94A3B8' } };
+
+  const hoja = (nombre, rs) => {
+    const sh = wb.addWorksheet(nombre, { views: [{ state: 'frozen', ySplit: 1 }] });
     const data = rs.map(filaDe);
-    const ws = XLSX.utils.json_to_sheet(data.length ? data : [{ 'Sin datos': '' }]);
     const keys = Object.keys(data[0] || { 'Sin datos': '' });
-    ws['!cols'] = keys.map(k => ({ wch: Math.min(40, Math.max(k.length + 2, ...data.map(d => String(d[k] ?? '').length + 2))) }));
-    return ws;
+    sh.columns = keys.map(k => ({ header: k, key: k, width: Math.min(40, Math.max(k.length + 2, ...data.map(d => String(d[k] ?? '').length + 2))) }));
+    data.forEach(d => sh.addRow(d));
+    sh.getRow(1).eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; });
+    sh.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: keys.length } };
   };
   const orden = (a, b) => (a.zona === b.zona ? 0 : (a.zona === 'AMBA' ? -1 : 1)) || (a.ranking ?? 1e9) - (b.ranking ?? 1e9);
   const conOt = todas.filter(r => r.ot_numero).sort(orden);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, resumen, 'Resumen');
-  XLSX.utils.book_append_sheet(wb, hoja(conOt), 'Todas las OT');
-  XLSX.utils.book_append_sheet(wb, hoja(conOt.filter(r => rvClaseOt(r) === 'proceso')), 'OT en proceso');
-  XLSX.utils.book_append_sheet(wb, hoja(conOt.filter(r => rvClaseOt(r) === 'exitosa')), 'OT exitosas');
-  XLSX.utils.book_append_sheet(wb, hoja(lista), 'Ranking completo');
+  hoja('Cuentas con OT', conOt);
+  hoja('OT en proceso', conOt.filter(r => rvClaseOt(r) === 'proceso'));
+  hoja('OT exitosas', conOt.filter(r => rvClaseOt(r) === 'exitosa'));
+  hoja('Ranking completo', lista);
   return wb;
 }
 
