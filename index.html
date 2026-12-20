@@ -1380,6 +1380,7 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
   <div class="card" style="margin-bottom:14px">
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
       <div style="display:flex;gap:6px">
+        <button class="btn btn-sm" id="rvTabTOTAL" onclick="rvSetZona('TOTAL')" title="AMBA + Interior juntos">Total</button>
         <button class="btn btn-sm" id="rvTabAMBA" onclick="rvSetZona('AMBA')">AMBA</button>
         <button class="btn btn-sm" id="rvTabINTERIOR" onclick="rvSetZona('INTERIOR')">Interior</button>
       </div>
@@ -5702,7 +5703,7 @@ const RV_VIAS = ['A definir','Alleata','Cabify','Correo Argentino','Distribuidor
 const RV_ETAPAS_MANUALES = ['Sin contactar','Notificado','Notificado 2da vez','Confirmado','Sin respuesta','Frenado'];
 // Mismo criterio de "exitosa" que Misión Rollout (ROLLOUT_PILOTO_ESTADOS_EXITOSOS)
 const RV_OT_EXITOSAS = ['Exitoso','Exitosa','Entregado'];
-let _rvZona = 'AMBA';
+let _rvZona = 'TOTAL';   // vista inicial: AMBA + Interior juntos (pedido 20/12)
 const _rvRows = { AMBA: null, INTERIOR: null };
 
 const rvEsc = t => String(t ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -5746,7 +5747,16 @@ async function rvInit() {
   await rvSetZona(_rvZona, true);
 }
 
+// Filas de la vista actual. TOTAL = AMBA + Interior juntas (cada zona conserva su propio ranking de Ventas).
+function rvRowsZona(zona = _rvZona) {
+  if (zona !== 'TOTAL') return _rvRows[zona] || [];
+  const z = r => (r.zona === 'INTERIOR' ? 1 : 0);
+  return [...(_rvRows.AMBA || []), ...(_rvRows.INTERIOR || [])]
+    .sort((a, b) => (a.ranking ?? 1e9) - (b.ranking ?? 1e9) || z(a) - z(b));
+}
+
 async function rvCargar(zona, force) {
+  if (zona === 'TOTAL') { await Promise.all([rvCargar('AMBA', force), rvCargar('INTERIOR', force)]); return rvRowsZona('TOTAL'); }
   if (!force && _rvRows[zona]) return _rvRows[zona];
   // Supabase corta en 1000 filas por request: se pagina por las dudas (Interior tiene ~775 hoy).
   let todo = [], desde = 0; const PAG = 1000;
@@ -5763,7 +5773,7 @@ async function rvCargar(zona, force) {
 
 async function rvSetZona(zona, force) {
   _rvZona = zona;
-  ['AMBA','INTERIOR'].forEach(z => {
+  ['TOTAL','AMBA','INTERIOR'].forEach(z => {
     const b = document.getElementById('rvTab' + z);
     if (b) { b.style.background = z === zona ? '' : 'var(--surface2)'; b.style.color = z === zona ? '' : 'var(--text-muted)'; }
   });
@@ -5889,7 +5899,7 @@ function rvMostrarDetalle(key) {
 
 // Exporta a Excel lo que se ve en la tabla (zona + filtros actuales).
 async function rvExportarExcel() {
-  const rows = _rvRows[_rvZona] || [];
+  const rows = rvRowsZona();
   const q = (document.getElementById('rvBuscar')?.value || '').trim().toLowerCase();
   const fEtapa = document.getElementById('rvFiltroEtapa')?.value || '';
   const fVia = document.getElementById('rvFiltroVia')?.value || '';
@@ -5924,7 +5934,7 @@ async function rvExportarExcel() {
   const fmt = d => d ? new Date(d).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : '';
   const data = lista.map(r => { const d = (r.ot_numero ? porOt[r.ot_numero] : porCuit[String(r.cuit)]) || {}; return ({
     'Ranking': r.ranking ?? '',
-    'Zona': _rvZona === 'INTERIOR' ? 'Interior' : 'AMBA',
+    'Zona': r.zona === 'INTERIOR' ? 'Interior' : 'AMBA',
     'Razón social': r.razon_social || '',
     'CUIT': r.cuit || '',
     'ID terminal': r.terminal_id || '',
@@ -5962,7 +5972,7 @@ async function rvExportarExcel() {
 }
 
 function rvRender() {
-  const rows = _rvRows[_rvZona] || [];
+  const rows = rvRowsZona();
   rvRenderKpis(rows);
   const q = (document.getElementById('rvBuscar')?.value || '').trim().toLowerCase();
   const fEtapa = document.getElementById('rvFiltroEtapa')?.value || '';
@@ -6003,7 +6013,7 @@ function rvRender() {
       ? ` <span class="badge badge-red" title="Estado de la terminal en el ranking de Ventas">${rvEsc(r.estado_terminal)}</span>` : '';
     const txt = (campo, ph, w) => `<input class="input" style="${estilo}min-width:${w}px" placeholder="${ph}" value="${rvEsc(r[campo])}" onchange="rvGuardar('${r.id}','${campo}',this.value.trim())">`;
     return `<tr>
-      <td class="mono">${r.ranking ?? '—'}</td>
+      <td class="mono">${r.ranking ?? '—'}${_rvZona === 'TOTAL' ? `<div style="font-size:9px;color:var(--text-muted);margin-top:2px">${r.zona === 'INTERIOR' ? 'Interior' : 'AMBA'}</div>` : ''}</td>
       <td><div style="font-weight:600">${rvEsc(r.razon_social || '—')}${bloq}</div>
           <div class="mono" style="color:var(--text-muted)">${rvEsc(r.cuit || '—')} · ${rvEsc(r.terminal_id)}${r.cp ? ' · CP ' + rvEsc(r.cp) : ''}</div></td>
       <td>${otCell}</td>
@@ -6028,9 +6038,9 @@ async function rvGuardar(id, campo, valor) {
   };
   const { error } = await sb.from('rollout_vip').update(upd).eq('id', id);
   if (error) { showToastPortal('⛔ No se pudo guardar: ' + error.message); console.error('[Rollout VIP] guardar', error); return; }
-  const fila = (_rvRows[_rvZona] || []).find(r => r.id === id);
+  const fila = rvRowsZona().find(r => r.id === id);
   if (fila) Object.assign(fila, upd);
-  rvRenderKpis(_rvRows[_rvZona] || []);   // la etapa cambia los contadores; la tabla no se redibuja para no perder el foco
+  rvRenderKpis(rvRowsZona());   // la etapa cambia los contadores; la tabla no se redibuja para no perder el foco
   showToastPortal('✓ Guardado');
 }
 
