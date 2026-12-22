@@ -4,7 +4,7 @@
 <script src="agent-auth.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Alleata · Presupuesto Operaciones v1.16.0</title>
+<title>Alleata · Presupuesto Operaciones v1.17.0</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -212,7 +212,7 @@
   <div class="login-box">
     <h2>💰 Presupuesto</h2>
     <p class="login-sub">Alleata · Acceso restringido</p>
-    <div style="position:absolute;bottom:12px;right:16px;font-size:10px;font-family:'JetBrains Mono',monospace;color:rgba(232,237,243,.2)">v1.16.0</div>
+    <div style="position:absolute;bottom:12px;right:16px;font-size:10px;font-family:'JetBrains Mono',monospace;color:rgba(232,237,243,.2)">v1.17.0</div>
     <div class="login-field">
       <label>Email</label>
       <input type="email" id="loginEmail" placeholder="tu@email.com" onkeydown="if(event.key==='Enter')doLogin()">
@@ -228,7 +228,7 @@
 
 <div id="appContent" style="display:none">
 <h1>💰 Presupuesto Operaciones</h1>
-<p class="sub">Alleata · 2026 <span style="font-family:'JetBrains Mono',monospace;background:var(--surface2);padding:1px 8px;border-radius:4px;border:1px solid var(--border2);font-size:10px;margin-left:6px">v1.16.0</span></p>
+<p class="sub">Alleata · 2026–2027 <span style="font-family:'JetBrains Mono',monospace;background:var(--surface2);padding:1px 8px;border-radius:4px;border:1px solid var(--border2);font-size:10px;margin-left:6px">v1.17.0</span></p>
 
 <div class="toolbar">
   <div class="mes-bar" id="mesBar"></div>
@@ -366,8 +366,9 @@
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-const MESES = ['mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-const MESES_LABEL = {mar:'Marzo',abr:'Abril',may:'Mayo',jun:'Junio',jul:'Julio',ago:'Agosto',sep:'Septiembre',oct:'Octubre',nov:'Noviembre',dic:'Diciembre'};
+const MESES = ['mar','abr','may','jun','jul','ago','sep','oct','nov','dic','ene27','feb27'];
+const MESES_LABEL = {mar:'Marzo',abr:'Abril',may:'Mayo',jun:'Junio',jul:'Julio',ago:'Agosto',sep:'Septiembre',oct:'Octubre',nov:'Noviembre',dic:'Diciembre',ene27:'Enero',feb27:'Febrero'};
+const anioMes = m => String(m).endsWith('27') ? 2027 : 2026;
 const RUBRO_STYLE = {
   LOGISTICA:  {bg:'rgba(26,159,212,.12)',  color:'#1a9fd4', label:'🚚 Logística'},
   TECNOLOGIA: {bg:'rgba(139,92,246,.12)',  color:'#8b5cf6', label:'💻 Tecnología'},
@@ -376,26 +377,26 @@ const RUBRO_STYLE = {
 };
 
 const DATA = [
-  {id:'epsa',      r:'LOGISTICA',  p:'EPSA',                      d:'Servicios de mensajería',    prev:{ene:3750000,feb:2500000,mar:0,abr:0,may:0,jun:2000000,jul:2000000,ago:2000000,sep:4000000,oct:4000000,nov:5000000,dic:4000000}, real:{ene:2068235,feb:3296134,mar:0,abr:0,may:0,jun:836863,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'ca',        r:'LOGISTICA',  p:'Correo Argentino',           d:'Servicios de mensajería',    prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:2500000,jul:2500000,ago:2500000,sep:2500000,oct:2500000,nov:2500000,dic:2500000},             real:{ene:1280994,feb:1314066,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'cabify',    r:'LOGISTICA',  p:'Cabify (CALOG SA)',           d:'Servicio de logística',      prev:{ene:1275000,feb:1275000,mar:0,abr:0,may:0,jun:400000,jul:400000,ago:400000,sep:400000,oct:400000,nov:250000,dic:250000},   real:{ene:229140,feb:248630,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'napse',     r:'TECNOLOGIA', p:'Napse SRL',                   d:'Gateway de pagos',           prev:{ene:1600000,feb:4300000,mar:0,abr:0,may:0,jun:1550000,jul:9400000,ago:9400000,sep:5300000,oct:9950000,nov:10000000,dic:10000000}, real:{ene:1592743,feb:1543652,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:24572,oct:0,nov:0,dic:0}},
-  {id:'amazon',    r:'TECNOLOGIA', p:'Amazon',                      d:'Infraestructura cloud',      prev:{ene:12000000,feb:12000000,mar:0,abr:0,may:0,jun:10000000,jul:10000000,ago:10000000,sep:6900000,oct:6900000,nov:6900000,dic:6900000}, real:{ene:9233510,feb:8329075,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'logicalis', r:'TECNOLOGIA', p:'Logicalis Argentina SA',      d:'Honorarios software',        prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:26000000,jul:26000000,ago:26000000,sep:23000000,oct:23000000,nov:23000000,dic:23000000},          real:{ene:0,feb:5549660,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:2943096,oct:0,nov:0,dic:0}},
-  {id:'oriontech', r:'TECNOLOGIA', p:'Oriontech SA',                d:'Honorarios Alleata',         prev:{ene:0,feb:2500000,mar:0,abr:0,may:0,jun:4313650,jul:1450000,ago:1450000,sep:2500000,oct:2500000,nov:2500000,dic:2500000},       real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'claro',     r:'TECNOLOGIA', p:'Claro (AMX Argentina)',       d:'Chips Alleata',              prev:{ene:8003466,feb:8000000,mar:0,abr:0,may:0,jun:9000000,jul:9000000,ago:9000000,sep:8000000,oct:8000000,nov:7000000,dic:7000000}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'telecom',   r:'TECNOLOGIA', p:'Telecom Personal',            d:'Servicios telefonía',        prev:{ene:2500000,feb:2500000,mar:0,abr:0,may:0,jun:5600000,jul:5800000,ago:6000000,sep:4000000,oct:2500000,nov:3000000,dic:3000000}, real:{ene:2402982,feb:4950095,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'bolsas',    r:'INSUMOS',    p:'Casco Flavia (Bolsas Rojas)', d:'Bolsas pluribol',            prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:200000,jul:0,ago:200000,sep:200000,oct:0,nov:0,dic:200000},                    real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'limpieza',  r:'INSUMOS',    p:'CLP SRL (Casa Thames)',       d:'Insumos de limpieza',        prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:50000,jul:0,ago:50000,sep:50000,oct:0,nov:100000,dic:50000},                      real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'coto',      r:'INSUMOS',    p:'COTO CICSA',                  d:'Insumos varios (limpieza / control de plagas)', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'mercadolibre', r:'INSUMOS', p:'Mercado Libre',               d:'Compras varias vía ML (proveedores distintos)', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'superbol',  r:'INSUMOS',    p:'SuperBol SRL',                d:'Insumos de embalaje (sobres e-commerce)', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:200000,nov:0,dic:200000}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:195230,oct:0,nov:0,dic:0}},
-  {id:'corrucart', r:'INSUMOS',    p:'Corrucart SRL',               d:'Insumos de embalaje', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:2500000,oct:0,nov:300000,dic:100000}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'botmaker',  r:'SISTEMAS',   p:'Botmaker',                    d:'Chatbot',                    prev:{ene:0,feb:300000,mar:0,abr:0,may:0,jun:213000,jul:355000,ago:355000,sep:375000,oct:375000,nov:375000,dic:375000},            real:{ene:217569,feb:214560,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'phoneiq',   r:'SISTEMAS',   p:'Phone IQ',                    d:'Central telefónica virtual', prev:{ene:0,feb:1254000,mar:0,abr:0,may:0,jun:940000,jul:940000,ago:940000,sep:0,oct:0,nov:0,dic:0},           real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'ifx',       r:'SISTEMAS',   p:'IFX Networks',                d:'Licencia Office 365',        prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:250000,jul:250000,ago:250000,sep:250000,oct:250000,nov:250000,dic:250000},                real:{ene:229311,feb:218051,mar:0,abr:0,may:0,jun:212841,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'andreani', r:'LOGISTICA', p:'Correo Andreani', d:'Servicios de mensajería', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:100000,dic:100000}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
-  {id:'ofishop', r:'INSUMOS', p:'Edgar Ofishop', d:'Rollo térmico para terminal', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:100000,dic:0}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'epsa',      r:'LOGISTICA',  p:'EPSA',                      d:'Servicios de mensajería',    prev:{ene:3750000,feb:2500000,mar:0,abr:0,may:0,jun:2000000,jul:2000000,ago:2000000,sep:4000000,oct:4000000,nov:5000000,dic:4000000,ene27:8000000,feb27:5000000}, real:{ene:2068235,feb:3296134,mar:0,abr:0,may:0,jun:836863,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'ca',        r:'LOGISTICA',  p:'Correo Argentino',           d:'Servicios de mensajería',    prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:2500000,jul:2500000,ago:2500000,sep:2500000,oct:2500000,nov:2500000,dic:2500000,ene27:2500000,feb27:2500000},             real:{ene:1280994,feb:1314066,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'cabify',    r:'LOGISTICA',  p:'Cabify (CALOG SA)',           d:'Servicio de logística',      prev:{ene:1275000,feb:1275000,mar:0,abr:0,may:0,jun:400000,jul:400000,ago:400000,sep:400000,oct:400000,nov:250000,dic:250000,ene27:400000,feb27:400000},   real:{ene:229140,feb:248630,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'napse',     r:'TECNOLOGIA', p:'Napse SRL',                   d:'Gateway de pagos',           prev:{ene:1600000,feb:4300000,mar:0,abr:0,may:0,jun:1550000,jul:9400000,ago:9400000,sep:5300000,oct:9950000,nov:10000000,dic:10000000,ene27:10800000,feb27:11100000}, real:{ene:1592743,feb:1543652,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:24572,oct:0,nov:0,dic:0}},
+  {id:'amazon',    r:'TECNOLOGIA', p:'Amazon',                      d:'Infraestructura cloud',      prev:{ene:12000000,feb:12000000,mar:0,abr:0,may:0,jun:10000000,jul:10000000,ago:10000000,sep:6900000,oct:6900000,nov:6900000,dic:6900000,ene27:7400000,feb27:7600000}, real:{ene:9233510,feb:8329075,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'logicalis', r:'TECNOLOGIA', p:'Logicalis Argentina SA',      d:'Honorarios software',        prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:26000000,jul:26000000,ago:26000000,sep:23000000,oct:23000000,nov:23000000,dic:23000000,ene27:6800000,feb27:10400000},          real:{ene:0,feb:5549660,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:2943096,oct:0,nov:0,dic:0}},
+  {id:'oriontech', r:'TECNOLOGIA', p:'Oriontech SA',                d:'Honorarios Alleata',         prev:{ene:0,feb:2500000,mar:0,abr:0,may:0,jun:4313650,jul:1450000,ago:1450000,sep:2500000,oct:2500000,nov:2500000,dic:2500000,ene27:1500000,feb27:1200000},       real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'claro',     r:'TECNOLOGIA', p:'Claro (AMX Argentina)',       d:'Chips Alleata',              prev:{ene:8003466,feb:8000000,mar:0,abr:0,may:0,jun:9000000,jul:9000000,ago:9000000,sep:8000000,oct:8000000,nov:7000000,dic:7000000,ene27:4100000,feb27:4300000}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'telecom',   r:'TECNOLOGIA', p:'Telecom Personal',            d:'Servicios telefonía',        prev:{ene:2500000,feb:2500000,mar:0,abr:0,may:0,jun:5600000,jul:5800000,ago:6000000,sep:4000000,oct:2500000,nov:3000000,dic:3000000,ene27:2200000,feb27:2200000}, real:{ene:2402982,feb:4950095,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'bolsas',    r:'INSUMOS',    p:'Casco Flavia (Bolsas Rojas)', d:'Bolsas pluribol',            prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:200000,jul:0,ago:200000,sep:200000,oct:0,nov:0,dic:200000,ene27:0,feb27:0},                    real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'limpieza',  r:'INSUMOS',    p:'CLP SRL (Casa Thames)',       d:'Insumos de limpieza',        prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:50000,jul:0,ago:50000,sep:50000,oct:0,nov:100000,dic:50000,ene27:0,feb27:0},                      real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'coto',      r:'INSUMOS',    p:'COTO CICSA',                  d:'Insumos varios (limpieza / control de plagas)', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0,ene27:0,feb27:0}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'mercadolibre', r:'INSUMOS', p:'Mercado Libre',               d:'Compras varias vía ML (proveedores distintos)', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0,ene27:0,feb27:0}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'superbol',  r:'INSUMOS',    p:'SuperBol SRL',                d:'Insumos de embalaje (sobres e-commerce)', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:200000,nov:0,dic:200000,ene27:195000,feb27:0}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:195230,oct:0,nov:0,dic:0}},
+  {id:'corrucart', r:'INSUMOS',    p:'Corrucart SRL',               d:'Insumos de embalaje', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:2500000,oct:0,nov:300000,dic:100000,ene27:0,feb27:0}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'botmaker',  r:'SISTEMAS',   p:'Botmaker',                    d:'Chatbot',                    prev:{ene:0,feb:300000,mar:0,abr:0,may:0,jun:213000,jul:355000,ago:355000,sep:375000,oct:375000,nov:375000,dic:375000,ene27:255000,feb27:260000},            real:{ene:217569,feb:214560,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'phoneiq',   r:'SISTEMAS',   p:'Phone IQ',                    d:'Central telefónica virtual', prev:{ene:0,feb:1254000,mar:0,abr:0,may:0,jun:940000,jul:940000,ago:940000,sep:0,oct:0,nov:0,dic:0,ene27:0,feb27:0},           real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'ifx',       r:'SISTEMAS',   p:'IFX Networks',                d:'Licencia Office 365',        prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:250000,jul:250000,ago:250000,sep:250000,oct:250000,nov:250000,dic:250000,ene27:284000,feb27:290000},                real:{ene:229311,feb:218051,mar:0,abr:0,may:0,jun:212841,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'andreani', r:'LOGISTICA', p:'Correo Andreani', d:'Servicios de mensajería', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:100000,dic:100000,ene27:0,feb27:0}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
+  {id:'ofishop', r:'INSUMOS', p:'Edgar Ofishop', d:'Rollo térmico para terminal', prev:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:100000,dic:0,ene27:0,feb27:0}, real:{ene:0,feb:0,mar:0,abr:0,may:0,jun:0,jul:0,ago:0,sep:0,oct:0,nov:0,dic:0}},
 ];
 
 let mes = 'jun';
@@ -513,7 +514,7 @@ function getReal(id,m) {
 function initMesBar() {
   const bar = document.getElementById('mesBar');
   bar.innerHTML = MESES.map(m=>`
-    <button class="mes-btn${m===mes?' active':''}" id="mbtn-${m}" onclick="setMes('${m}')">${m.toUpperCase()}</button>
+    <button class="mes-btn${m===mes?' active':''}" id="mbtn-${m}" onclick="setMes('${m}')">${m.replace('27',' 27').toUpperCase()}</button>
   `).join('');
 }
 function setMes(m) {
@@ -564,7 +565,7 @@ function renderCards() {
   const totDesv=tot.real-tot.prev;
   const totPct=tot.prev>0?Math.round(tot.real/tot.prev*100):0;
   html=`<div class="card">
-    <div class="card-label">📊 Total ${MESES_LABEL[mes]}</div>
+    <div class="card-label">📊 Total ${MESES_LABEL[mes]} ${anioMes(mes)}</div>
     <div class="card-value">${fmt(tot.prev)}</div>
     <div class="card-sub">Real: <span style="color:${dColor(totDesv)};font-weight:600">${fmt(tot.real)||'—'}</span></div>
     <div class="card-desv" style="color:${dColor(totDesv)}">${fmtDesv(totDesv,tot.prev)}</div>
@@ -723,7 +724,7 @@ function renderTabla(items, filtro) {
 function openModal(id,proveedor,detalle) {
   editando={id,mes};
   document.getElementById('mTitle').textContent=proveedor;
-  document.getElementById('mSub').textContent=`${MESES_LABEL[mes]} 2026 · ${detalle}`;
+  document.getElementById('mSub').textContent=`${MESES_LABEL[mes]} ${anioMes(mes)} · ${detalle}`;
   document.getElementById('mInput').value=getReal(id,mes)||'';
   document.getElementById('mNroFac').value=nroFacturas[id+'_'+mes]||'';
   document.getElementById('modalBg').classList.add('open');
@@ -750,7 +751,7 @@ function openLogiModal(m) {
   logiMesActual=m;
   // Abrir primero para que el DOM esté visible
   document.getElementById('logiBg').classList.add('open');
-  document.getElementById('logiSub').textContent=`${MESES_LABEL[m]} 2026 · Honorarios software`;
+  document.getElementById('logiSub').textContent=`${MESES_LABEL[m]} ${anioMes(m)} · Honorarios software`;
   logiCurrentTC=parseFloat(document.getElementById('logiTC').value)||1428;
   logiPendingFac=null;
   logiPendingRTO=null;
@@ -787,8 +788,8 @@ function logiRenderKPIs() {
   const ejecPct=prev>0?Math.min(200,(real/prev)*100):0;
 
   const kpis=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26', val:fmt(prev)||'—', sub:'presupuestado', cls:''},
-    {label:'REAL '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26', val:real>0?fmt(real):'—', sub:facs.length+' factura(s)', cls:real>0?'green':''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100), val:fmt(prev)||'—', sub:'presupuestado', cls:''},
+    {label:'REAL '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100), val:real>0?fmt(real):'—', sub:facs.length+' factura(s)', cls:real>0?'green':''},
     {label:'TOTAL JUN 26', val:facs.length?fmtPct(desvPct):'—', sub:desvPct<=0?'por debajo':'por encima', cls:facs.length?(Math.abs(desvPct)>20?'red':'green'):''},
     {label:'EJECUCIÓN', val:facs.length?ejecPct.toFixed(1)+'%':'—', sub:'del presupuesto', cls:'', prog:ejecPct},
   ];
@@ -1486,7 +1487,7 @@ render();
 
 function openClaroModal(m) {
   claroMesActual = m;
-  document.getElementById('claroSub').textContent = MESES_LABEL[m]+' 2026 · Chips Alleata';
+  document.getElementById('claroSub').textContent = MESES_LABEL[m]+' '+anioMes(m)+' · Chips Alleata';
   claroPendingXLS = null;
   claroPendingPDF = null;
   claroPendingDET = null;
@@ -1516,8 +1517,8 @@ function claroRenderKPIs() {
   const desv=real-prev;
   const desvPct=prev>0?((real-prev)/prev)*100:0;
   const kpis=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26',val:fmt(prev)||'—',sub:'presupuestado',cls:''},
-    {label:'REAL '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26',val:real>0?fmt(real):'—',sub:'SUBTOTAL Alleata',cls:real>0?'green':''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100),val:fmt(prev)||'—',sub:'presupuestado',cls:''},
+    {label:'REAL '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100),val:real>0?fmt(real):'—',sub:'SUBTOTAL Alleata',cls:real>0?'green':''},
     {label:'DESVÍO',val:real>0?fmtPct(desvPct):'—',sub:desvPct<=0?'por debajo':'por encima',cls:real>0?(Math.abs(desvPct)>20?'warn':'ok'):''},
   ];
   const el=document.getElementById('claroKpis');
@@ -1651,7 +1652,7 @@ async function claroHandlePDF(input) {
     // Si el mes detectado difiere del seleccionado, actualizar
     if(mesFac !== claroMesActual){
       claroMesActual = mesFac;
-      document.getElementById('claroSub').textContent = MESES_LABEL[mesFac]+' 2026 · Chips Alleata · (mes detectado del PDF)';
+      document.getElementById('claroSub').textContent = MESES_LABEL[mesFac]+' '+anioMes(mesFac)+' · Chips Alleata · (mes detectado del PDF)';
     }
 
     claroPendingPDF={ nroFac, fecha, periodo, totalFac, mesFac, _filePdf:file };
@@ -1659,7 +1660,7 @@ async function claroHandlePDF(input) {
     claroShowPreview('claroPrevPdf',[
       ['N° Factura', nroFac],
       ['Fecha', fecha],
-      ['Mes imputado', MESES_LABEL[mesFac]+' 2026'],
+      ['Mes imputado', MESES_LABEL[mesFac]+' '+anioMes(mesFac)],
       ['Período', periodo],
       ['Total a Pagar', fmt(totalFac)],
     ]);
@@ -1759,14 +1760,14 @@ async function claroHandleDET(input){
     if(!res.mes) throw new Error('No pude detectar el mes del ciclo ('+res.fin+').');
     if(res.mes!==claroMesActual){
       claroMesActual=res.mes;
-      document.getElementById('claroSub').textContent=MESES_LABEL[res.mes]+' 2026 · Chips Alleata · (mes detectado del detalle)';
+      document.getElementById('claroSub').textContent=MESES_LABEL[res.mes]+' '+anioMes(res.mes)+' · Chips Alleata · (mes detectado del detalle)';
     }
     claroPendingDET={res, mes:res.mes, _fileDet:file};
     document.getElementById('claroZoneDet').classList.add('loaded');
     const filas=[
       ['N° Factura', claroEsc(res.nro)],
       ['Ciclo', claroEsc(res.ini)+' → '+claroEsc(res.fin)],
-      ['Mes imputado', MESES_LABEL[res.mes]+' 2026'],
+      ['Mes imputado', MESES_LABEL[res.mes]+' '+anioMes(res.mes)],
       ['Líneas facturadas (todas)', String(res.lineasTotal)],
       ['Líneas SIM (CML15 + CML16)', String(res.lineasSim)+' · '+CLARO_DET_PLANES_LINEA.map(k=>k+': '+(res.planes[k]?.lineas||0)).join(' · ')],
       ['Total factura (con imp.)', fmt(res.total)],
@@ -1923,7 +1924,7 @@ function claroShowPreview(id,rows){ const e=document.getElementById(id);if(e){e.
 function openNapseModal(m){
   napseMesActual=m;
   document.getElementById('napseBg').classList.add('open');
-  document.getElementById('napseSub').textContent=MESES_LABEL[m]+' 2026 · Gateway de pagos';
+  document.getElementById('napseSub').textContent=MESES_LABEL[m]+' '+anioMes(m)+' · Gateway de pagos';
   napseResetForm();
   napseRenderKPIs();
   napseRenderFacturas();
@@ -1957,8 +1958,8 @@ function napseRenderKPIs(){
   const desvPct=prev>0?((real-prev)/prev)*100:0;
   const el=document.getElementById('napseKpis'); if(!el) return;
   el.innerHTML=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26', val:fmt(prev)||'—', sub:'presupuestado', cls:''},
-    {label:'REAL '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26', val:real>0?fmt(real):'—', sub:facs.length+' factura(s)', cls:real>0?'green':''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100), val:fmt(prev)||'—', sub:'presupuestado', cls:''},
+    {label:'REAL '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100), val:real>0?fmt(real):'—', sub:facs.length+' factura(s)', cls:real>0?'green':''},
     {label:'DESVÍO', val:real>0?fmtPct(desvPct):'—', sub:desvPct<=0?'por debajo':'por encima', cls:real>0?(Math.abs(desvPct)>20?'warn':'ok'):''},
   ].map(k=>`<div class="lk"><div class="lk-label">${k.label}</div><div class="lk-val ${k.cls}">${k.val}</div><div class="lk-sub">${k.sub}</div></div>`).join('');
 }
@@ -2189,7 +2190,7 @@ function napseShowPreview(rows){ const e=document.getElementById('napsePrevPdf')
 function openCaModal(m){
   caMesActual=m;
   document.getElementById('caBg').classList.add('open');
-  document.getElementById('caSub').textContent=MESES_LABEL[m]+' 2026 · Servicios de mensajería';
+  document.getElementById('caSub').textContent=MESES_LABEL[m]+' '+anioMes(m)+' · Servicios de mensajería';
   caResetForm();
   caRenderKPIs();
   caRenderFacturas();
@@ -2226,7 +2227,7 @@ function caRenderKPIs(){
   const desvPct=prev>0?((real-prev)/prev)*100:0;
   const el=document.getElementById('caKpis'); if(!el) return;
   el.innerHTML=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26', val:fmt(prev)||'—', sub:'presupuestado', cls:''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100), val:fmt(prev)||'—', sub:'presupuestado', cls:''},
     {label:'REAL (Total factura)', val:real>0?fmt(real):'—', sub:facs.length+' factura(s)', cls:real>0?'green':''},
     {label:'DESVÍO', val:real>0?fmtPct(desvPct):'—', sub:desvPct<=0?'por debajo':'por encima', cls:real>0?(Math.abs(desvPct)>20?'warn':'ok'):''},
     {label:'Monto Alleata (nota)', val:montoAlleata>0?fmt(montoAlleata):'—', sub:cantAlleata+' envíos (2/4/6kg)', cls:''},
@@ -2299,7 +2300,7 @@ async function caHandlePDF(input){
     // Detectar mes de la factura y cambiar si difiere del seleccionado
     if(fac.mesFac && fac.mesFac!==caMesActual){
       caMesActual=fac.mesFac;
-      document.getElementById('caSub').textContent=MESES_LABEL[fac.mesFac]+' 2026 · Servicios de mensajería · (mes detectado del PDF)';
+      document.getElementById('caSub').textContent=MESES_LABEL[fac.mesFac]+' '+anioMes(fac.mesFac)+' · Servicios de mensajería · (mes detectado del PDF)';
     }
 
     // Duplicado
@@ -2312,7 +2313,7 @@ async function caHandlePDF(input){
     caShowPreview([
       ['N° Factura', fac.numero],
       ['Fecha', fac.fecha],
-      ['Mes imputado', MESES_LABEL[caMesActual]+' 2026'],
+      ['Mes imputado', MESES_LABEL[caMesActual]+' '+anioMes(caMesActual)],
       ['IVA', fac.ivaPct+'%'],
       ['▶ Total factura (REAL)', fmt(fac.totalFactura)],
       ['— Envíos Alleata (2/4/6kg)', fac.cantidadAlleata+' paquetes'],
@@ -2461,7 +2462,7 @@ function caShowPreview(rows){ const e=document.getElementById('caPrevPdf');if(e)
 function openCabifyModal(m){
   cabifyMesActual=m;
   document.getElementById('cabifyBg').classList.add('open');
-  document.getElementById('cabifySub').textContent=MESES_LABEL[m]+' 2026 · Cabify (transporte Barracas→depósito) + CALOG (entregas)';
+  document.getElementById('cabifySub').textContent=MESES_LABEL[m]+' '+anioMes(m)+' · Cabify (transporte Barracas→depósito) + CALOG (entregas)';
   cabifyResetForm();
   cabifyRenderKPIs();
   cabifyRenderFacturas();
@@ -2503,7 +2504,7 @@ function cabifyRenderKPIs(){
   const desvPct=prev>0?((real-prev)/prev)*100:0;
   const el=document.getElementById('cabifyKpis'); if(!el) return;
   el.innerHTML=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26', val:fmt(prev)||'—', sub:'presupuestado', cls:''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100), val:fmt(prev)||'—', sub:'presupuestado', cls:''},
     {label:'REAL (Cabify+CALOG)', val:real>0?fmt(real):'—', sub:facs.length+' factura(s)', cls:real>0?'green':''},
     {label:'DESVÍO', val:real>0?fmtPct(desvPct):'—', sub:desvPct<=0?'por debajo':'por encima', cls:real>0?(Math.abs(desvPct)>20?'warn':'ok'):''},
     {label:'Desglose', val:cabifyPart||calogPart?'—':'—', sub:'Cabify '+fmt(cabifyPart)+' · CALOG '+fmt(calogPart), cls:''},
@@ -2615,7 +2616,7 @@ async function cabifyHandlePDF(input){
     // Detectar mes de la factura y cambiar si difiere del seleccionado
     if(fac.mesFac && fac.mesFac!==cabifyMesActual){
       cabifyMesActual=fac.mesFac;
-      document.getElementById('cabifySub').textContent=MESES_LABEL[fac.mesFac]+' 2026 · Cabify (transporte) + CALOG (entregas) · (mes detectado del PDF)';
+      document.getElementById('cabifySub').textContent=MESES_LABEL[fac.mesFac]+' '+anioMes(fac.mesFac)+' · Cabify (transporte) + CALOG (entregas) · (mes detectado del PDF)';
     }
 
     // Duplicado
@@ -2630,7 +2631,7 @@ async function cabifyHandlePDF(input){
       ['Empresa', fac.empresa],
       ['N° Factura', fac.numero],
       ['Fecha', fac.fecha],
-      ['Mes imputado', MESES_LABEL[cabifyMesActual]+' 2026'],
+      ['Mes imputado', MESES_LABEL[cabifyMesActual]+' '+anioMes(cabifyMesActual)],
       ['Subtotal', fmt(fac.subtotal)],
       ['Impuestos', fmt(fac.impuestos)],
       ['▶ Total factura (REAL)', fmt(fac.totalFactura)],
@@ -2749,7 +2750,7 @@ function cabifyShowPreview(rows){ const e=document.getElementById('cabifyPrevPdf
 function openEpsaModal(m){
   epsaMesActual=m;
   document.getElementById('epsaBg').classList.add('open');
-  document.getElementById('epsaSub').textContent=MESES_LABEL[m]+' 2026 · Servicios de mensajería (EPSA)';
+  document.getElementById('epsaSub').textContent=MESES_LABEL[m]+' '+anioMes(m)+' · Servicios de mensajería (EPSA)';
   epsaResetForm();
   epsaRenderKPIs();
   epsaRenderFacturas();
@@ -2791,7 +2792,7 @@ function epsaRenderKPIs(){
   const desvPct=prev>0?((real-prev)/prev)*100:0;
   const el=document.getElementById('epsaKpis'); if(!el) return;
   el.innerHTML=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26', val:fmt(prev)||'—', sub:'presupuestado', cls:''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100), val:fmt(prev)||'—', sub:'presupuestado', cls:''},
     {label:'REAL (con IVA)', val:real>0?fmt(real):'—', sub:facs.length+' factura(s)', cls:real>0?'green':''},
     {label:'DESVÍO', val:real>0?fmtPct(desvPct):'—', sub:desvPct<=0?'por debajo':'por encima', cls:real>0?(Math.abs(desvPct)>20?'warn':'ok'):''},
     {label:'Envíos del mes', val:envios||'—', sub:envios?'promedio '+fmt(real/envios):'sin planilla cargada', cls:''},
@@ -2833,7 +2834,7 @@ function epsaRenderFacturas(){
       <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
         <div>
           <span style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700">${f.numero}</span>
-          <span style="font-size:11px;color:var(--text-muted);margin-left:8px">Emitida ${f.fecha} · Período facturado: ${f.periodoTexto||MESES_LABEL[m]+' 2026'}</span>
+          <span style="font-size:11px;color:var(--text-muted);margin-left:8px">Emitida ${f.fecha} · Período facturado: ${f.periodoTexto||MESES_LABEL[m]+' '+anioMes(m)}</span>
         </div>
         <div style="text-align:right;display:flex;align-items:center;gap:10px">
           <div>
@@ -2952,7 +2953,7 @@ async function epsaHandlePDF(input){
     // PERIODO, pero se prefirió imputar por fecha de emisión).
     if(fac.mesFac && fac.mesFac!==epsaMesActual){
       epsaMesActual=fac.mesFac;
-      document.getElementById('epsaSub').textContent=MESES_LABEL[fac.mesFac]+' 2026 · Servicios de mensajería (EPSA) · (mes detectado de la fecha de emisión)';
+      document.getElementById('epsaSub').textContent=MESES_LABEL[fac.mesFac]+' '+anioMes(fac.mesFac)+' · Servicios de mensajería (EPSA) · (mes detectado de la fecha de emisión)';
     }
 
     const facs=epsaFacturas[epsaMesActual]||[];
@@ -3230,7 +3231,7 @@ function epsaShowPreview(rows){ const e=document.getElementById('epsaPrevPdf');i
 function openCotoModal(m){
   cotoMesActual=m;
   document.getElementById('cotoBg').classList.add('open');
-  document.getElementById('cotoSub').textContent=MESES_LABEL[m]+' 2026 · Insumos (tickets de supermercado)';
+  document.getElementById('cotoSub').textContent=MESES_LABEL[m]+' '+anioMes(m)+' · Insumos (tickets de supermercado)';
   cotoResetForm();
   cotoRenderKPIs();
   cotoRenderFacturas();
@@ -3263,7 +3264,7 @@ function cotoRenderKPIs(){
   const desvPct=prev>0?((real-prev)/prev)*100:0;
   const el=document.getElementById('cotoKpis'); if(!el) return;
   el.innerHTML=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26', val:fmt(prev)||'—', sub:'presupuestado', cls:''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100), val:fmt(prev)||'—', sub:'presupuestado', cls:''},
     {label:'REAL (tildado, c/imp.)', val:real>0?fmt(real):'—', sub:facs.length+' ticket(s)', cls:real>0?'green':''},
     {label:'DESVÍO', val:real>0?fmtPct(desvPct):'—', sub:desvPct<=0?'por debajo':'por encima', cls:real>0?(Math.abs(desvPct)>20?'warn':'ok'):''},
     {label:'Ítems tildados', val:items||'—', sub:items?'promedio '+fmt(real/items):'sin tickets cargados', cls:''},
@@ -3558,7 +3559,7 @@ async function cotoGuardar(){
   if(fm && CA_MES_MAP[fm[1]]) mesTicket=CA_MES_MAP[fm[1]];
   if(mesTicket!==cotoMesActual){
     cotoMesActual=mesTicket;
-    document.getElementById('cotoSub').textContent=MESES_LABEL[mesTicket]+' 2026 · Insumos (tickets de supermercado) · (mes detectado de la fecha del ticket)';
+    document.getElementById('cotoSub').textContent=MESES_LABEL[mesTicket]+' '+anioMes(mesTicket)+' · Insumos (tickets de supermercado) · (mes detectado de la fecha del ticket)';
   }
 
   const ticket={
@@ -3644,7 +3645,7 @@ function cotoShowMsg(txt,type){ const e=document.getElementById('cotoMsgImg');if
 function openMlModal(m){
   mlMesActual=m;
   document.getElementById('mlBg').classList.add('open');
-  document.getElementById('mlSub').textContent=MESES_LABEL[m]+' 2026 · Insumos (compras Mercado Libre, proveedores varios)';
+  document.getElementById('mlSub').textContent=MESES_LABEL[m]+' '+anioMes(m)+' · Insumos (compras Mercado Libre, proveedores varios)';
   mlResetForm();
   mlRenderKPIs();
   mlRenderFacturas();
@@ -3676,7 +3677,7 @@ function mlRenderKPIs(){
   const desvPct=prev>0?((real-prev)/prev)*100:0;
   const el=document.getElementById('mlKpis'); if(!el) return;
   el.innerHTML=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26', val:fmt(prev)||'—', sub:'presupuestado', cls:''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100), val:fmt(prev)||'—', sub:'presupuestado', cls:''},
     {label:'REAL', val:real>0?fmt(real):'—', sub:facs.length+' factura(s)', cls:real>0?'green':''},
     {label:'DESVÍO', val:real>0?fmtPct(desvPct):'—', sub:desvPct<=0?'por debajo':'por encima', cls:real>0?(Math.abs(desvPct)>20?'warn':'ok'):''},
   ].map(k=>`<div class="lk"><div class="lk-label">${k.label}</div><div class="lk-val ${k.cls}">${k.val}</div><div class="lk-sub">${k.sub}</div></div>`).join('');
@@ -3886,7 +3887,7 @@ async function mlGuardar(){
   if(fm && CA_MES_MAP[fm[1]]) mesFac=CA_MES_MAP[fm[1]];
   if(mesFac!==mlMesActual){
     mlMesActual=mesFac;
-    document.getElementById('mlSub').textContent=MESES_LABEL[mesFac]+' 2026 · Insumos (compras Mercado Libre) · (mes detectado de la fecha de la factura)';
+    document.getElementById('mlSub').textContent=MESES_LABEL[mesFac]+' '+anioMes(mesFac)+' · Insumos (compras Mercado Libre) · (mes detectado de la fecha de la factura)';
   }
 
   const factura={
@@ -3966,7 +3967,7 @@ function mlShowMsg(txt,type){ const e=document.getElementById('mlMsgFile');if(e)
 function openSpbModal(m){
   spbMesActual=m;
   document.getElementById('spbBg').classList.add('open');
-  document.getElementById('spbSub').textContent=MESES_LABEL[m]+' 2026 · Insumos (SuperBol SRL — sobres e-commerce)';
+  document.getElementById('spbSub').textContent=MESES_LABEL[m]+' '+anioMes(m)+' · Insumos (SuperBol SRL — sobres e-commerce)';
   spbResetForm();
   spbRenderKPIs();
   spbRenderFacturas();
@@ -3999,7 +4000,7 @@ function spbRenderKPIs(){
   const desvPct=prev>0?((real-prev)/prev)*100:0;
   const el=document.getElementById('spbKpis'); if(!el) return;
   el.innerHTML=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26', val:fmt(prev)||'—', sub:'presupuestado', cls:''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100), val:fmt(prev)||'—', sub:'presupuestado', cls:''},
     {label:'REAL', val:real>0?fmt(real):'—', sub:facs.length+' factura(s) · '+totalUnidades+' unid.', cls:real>0?'green':''},
     {label:'DESVÍO', val:real>0?fmtPct(desvPct):'—', sub:desvPct<=0?'por debajo':'por encima', cls:real>0?(Math.abs(desvPct)>20?'warn':'ok'):''},
   ].map(k=>`<div class="lk"><div class="lk-label">${k.label}</div><div class="lk-val ${k.cls}">${k.val}</div><div class="lk-sub">${k.sub}</div></div>`).join('');
@@ -4199,7 +4200,7 @@ async function spbGuardar(){
   if(fm && CA_MES_MAP[fm[1]]) mesFac=CA_MES_MAP[fm[1]];
   if(mesFac!==spbMesActual){
     spbMesActual=mesFac;
-    document.getElementById('spbSub').textContent=MESES_LABEL[mesFac]+' 2026 · Insumos (SuperBol SRL) · (mes detectado de la fecha de la factura)';
+    document.getElementById('spbSub').textContent=MESES_LABEL[mesFac]+' '+anioMes(mesFac)+' · Insumos (SuperBol SRL) · (mes detectado de la fecha de la factura)';
   }
 
   const factura={
@@ -4279,7 +4280,7 @@ function spbShowMsg(txt,type){ const e=document.getElementById('spbMsgFile');if(
 function openOriModal(m){
   oriMesActual=m;
   document.getElementById('oriBg').classList.add('open');
-  document.getElementById('oriSub').textContent=MESES_LABEL[m]+' 2026 · Honorarios Alleata (Oriontech SA)';
+  document.getElementById('oriSub').textContent=MESES_LABEL[m]+' '+anioMes(m)+' · Honorarios Alleata (Oriontech SA)';
   oriResetForm();
   oriRenderKPIs();
   oriRenderFacturas();
@@ -4311,7 +4312,7 @@ function oriRenderKPIs(){
   const desvPct=prev>0?((real-prev)/prev)*100:0;
   const el=document.getElementById('oriKpis'); if(!el) return;
   el.innerHTML=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26', val:fmt(prev)||'—', sub:'presupuestado', cls:''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100), val:fmt(prev)||'—', sub:'presupuestado', cls:''},
     {label:'REAL', val:real>0?fmt(real):'—', sub:facs.length+' factura(s)'+(usd?' · '+fmtUSD(usd):''), cls:real>0?'green':''},
     {label:'DESVÍO', val:real>0&&prev>0?fmtPct(desvPct):'—', sub:desvPct<=0?'por debajo':'por encima', cls:real>0&&prev>0?(Math.abs(desvPct)>20?'warn':'ok'):''},
   ].map(k=>`<div class="lk"><div class="lk-label">${k.label}</div><div class="lk-val ${k.cls}">${k.val}</div><div class="lk-sub">${k.sub}</div></div>`).join('');
@@ -4478,7 +4479,7 @@ async function oriGuardar(){
   }
   if(mes!==oriMesActual){
     oriMesActual=mes;
-    document.getElementById('oriSub').textContent=MESES_LABEL[mes]+' 2026 · Honorarios Alleata (Oriontech SA) · (mes del período facturado)';
+    document.getElementById('oriSub').textContent=MESES_LABEL[mes]+' '+anioMes(mes)+' · Honorarios Alleata (Oriontech SA) · (mes del período facturado)';
   }
   const factura={
     numero:t.numero, fecha:t.fecha, tc:t.tc, subtotalUSD:t.subtotalUSD, ivaUSD:t.ivaUSD, totalUSD:t.totalUSD,
@@ -4676,7 +4677,7 @@ function telecomAnalizar(items){
 function openTelecomModal(m){
   telecomMesActual=m;
   document.getElementById('telecomBg').classList.add('open');
-  document.getElementById('telecomSub').textContent=MESES_LABEL[m]+' 2026 · Servicios telefonía';
+  document.getElementById('telecomSub').textContent=MESES_LABEL[m]+' '+anioMes(m)+' · Servicios telefonía';
   telecomPendingPDF=null;
   resetTelecomForm();
   telecomRenderKPIs();
@@ -4704,8 +4705,8 @@ function telecomRenderKPIs(){
   const desvPct=prev>0?((real-prev)/prev)*100:0;
   const el=document.getElementById('telecomKpis'); if(!el) return;
   el.innerHTML=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26',val:fmt(prev)||'—',sub:'presupuestado',cls:''},
-    {label:'REAL '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26',val:real>0?fmt(real):'—',sub:'SUBTOTAL Telecom',cls:real>0?'green':''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100),val:fmt(prev)||'—',sub:'presupuestado',cls:''},
+    {label:'REAL '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100),val:real>0?fmt(real):'—',sub:'SUBTOTAL Telecom',cls:real>0?'green':''},
     {label:'DESVÍO',val:real>0?fmtPct(desvPct):'—',sub:desvPct<=0?'por debajo':'por encima',cls:real>0?(Math.abs(desvPct)>20?'warn':'ok'):''},
   ].map(k=>`<div class="lk"><div class="lk-label">${k.label}</div><div class="lk-val ${k.cls}">${k.val}</div><div class="lk-sub">${k.sub}</div></div>`).join('');
   const aw=document.getElementById('telecomAdjuntosWrap');
@@ -4781,7 +4782,7 @@ async function telecomHandlePDF(input){
     // El mes sale del período facturado (criterio de la planilla de Axel); si no es el del modal, se cambia.
     if(an.mes!==telecomMesActual){
       telecomMesActual=an.mes;
-      document.getElementById('telecomSub').textContent=MESES_LABEL[an.mes]+' 2026 · Servicios telefonía · (mes detectado del período facturado)';
+      document.getElementById('telecomSub').textContent=MESES_LABEL[an.mes]+' '+anioMes(an.mes)+' · Servicios telefonía · (mes detectado del período facturado)';
     }
     const ya=telecomData[an.mes];
     if(ya&&ya.nroFac&&ya.nroFac!=='—') an.avisos.push(ya.nroFac===an.nroFac?'Esta factura ya estaba cargada: al confirmar se actualiza.':'Ya hay otra factura cargada en '+MESES_LABEL[an.mes]+' ('+ya.nroFac+'): al confirmar se reemplaza.');
@@ -4790,7 +4791,7 @@ async function telecomHandlePDF(input){
     telecomShowPreview('telecomPrevPdf',[
       ['N° Factura', an.nroFacCompleto||'—'],
       ['Emitida / vence', (an.emision||'—')+' / '+(an.vto||'—')],
-      ['Mes imputado', MESES_LABEL[an.mes]+' 2026 (fin del período)'],
+      ['Mes imputado', MESES_LABEL[an.mes]+' '+anioMes(an.mes)+' (fin del período)'],
       ['Período', an.periodo||'—'],
       ['▶ SUBTOTAL planes (REAL)', fmt(an.subtotal)],
       ['Otros cargos', fmt(an.otros)],
@@ -4880,7 +4881,7 @@ function telecomShowPreview(id,rows){ const e=document.getElementById(id);if(e){
 function openAmazonModal(m){
   amazonMesActual=m;
   document.getElementById('amazonBg').classList.add('open');
-  document.getElementById('amazonSub').textContent=MESES_LABEL[m]+' 2026 · Infraestructura cloud';
+  document.getElementById('amazonSub').textContent=MESES_LABEL[m]+' '+anioMes(m)+' · Infraestructura cloud';
   amazonPendingFac=null;
   amazonResetForm();
   amazonRenderKPIs();
@@ -4909,8 +4910,8 @@ function amazonRenderKPIs(){
   const desvPct=prev>0?((real-prev)/prev)*100:0;
   const el=document.getElementById('amazonKpis');if(!el)return;
   el.innerHTML=[
-    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26',val:fmt(prev)||'—',sub:'presupuestado',cls:''},
-    {label:'REAL '+MESES_LABEL[m].substring(0,3).toUpperCase()+' 26',val:real>0?fmt(real):'—',sub:'Total USD × TC',cls:real>0?'green':''},
+    {label:'PREV '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100),val:fmt(prev)||'—',sub:'presupuestado',cls:''},
+    {label:'REAL '+MESES_LABEL[m].substring(0,3).toUpperCase()+' '+(anioMes(m)%100),val:real>0?fmt(real):'—',sub:'Total USD × TC',cls:real>0?'green':''},
     {label:'DESVÍO',val:real>0?fmtPct(desvPct):'—',sub:desvPct<=0?'por debajo':'por encima',cls:real>0?(Math.abs(desvPct)>20?'warn':'ok'):''},
   ].map(k=>`<div class="lk"><div class="lk-label">${k.label}</div><div class="lk-val ${k.cls}">${k.val}</div><div class="lk-sub">${k.sub}</div></div>`).join('');
   const aw=document.getElementById('amazonAdjuntosWrap');
