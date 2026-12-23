@@ -4,7 +4,7 @@
 <script src="agent-auth.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Alleata · Presupuesto Operaciones v1.17.0</title>
+<title>Alleata · Presupuesto Operaciones v1.18.0</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -212,7 +212,7 @@
   <div class="login-box">
     <h2>💰 Presupuesto</h2>
     <p class="login-sub">Alleata · Acceso restringido</p>
-    <div style="position:absolute;bottom:12px;right:16px;font-size:10px;font-family:'JetBrains Mono',monospace;color:rgba(232,237,243,.2)">v1.17.0</div>
+    <div style="position:absolute;bottom:12px;right:16px;font-size:10px;font-family:'JetBrains Mono',monospace;color:rgba(232,237,243,.2)">v1.18.0</div>
     <div class="login-field">
       <label>Email</label>
       <input type="email" id="loginEmail" placeholder="tu@email.com" onkeydown="if(event.key==='Enter')doLogin()">
@@ -228,7 +228,7 @@
 
 <div id="appContent" style="display:none">
 <h1>💰 Presupuesto Operaciones</h1>
-<p class="sub">Alleata · 2026–2027 <span style="font-family:'JetBrains Mono',monospace;background:var(--surface2);padding:1px 8px;border-radius:4px;border:1px solid var(--border2);font-size:10px;margin-left:6px">v1.17.0</span></p>
+<p class="sub">Alleata · 2026–2027 <span style="font-family:'JetBrains Mono',monospace;background:var(--surface2);padding:1px 8px;border-radius:4px;border:1px solid var(--border2);font-size:10px;margin-left:6px">v1.18.0</span></p>
 
 <div class="toolbar">
   <div class="mes-bar" id="mesBar"></div>
@@ -369,6 +369,19 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 const MESES = ['mar','abr','may','jun','jul','ago','sep','oct','nov','dic','ene27','feb27'];
 const MESES_LABEL = {mar:'Marzo',abr:'Abril',may:'Mayo',jun:'Junio',jul:'Julio',ago:'Agosto',sep:'Septiembre',oct:'Octubre',nov:'Noviembre',dic:'Diciembre',ene27:'Enero',feb27:'Febrero'};
 const anioMes = m => String(m).endsWith('27') ? 2027 : 2026;
+// Clave de mes según mes y año del documento: 'ene' = enero 2026, 'ene27' = enero 2027.
+// Otro año conserva su sufijo ('mar27', 'ene25'): así nunca se confunde con 2026.
+const MES_BASE = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const MES_NOMBRE = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+function mesKey(mm, yyyy){
+  const b = MES_BASE[Number(mm)-1];
+  if(!b || !yyyy) return null;
+  const y = Number(yyyy) < 100 ? 2000+Number(yyyy) : Number(yyyy);
+  return y===2026 ? b : b+String(y%100).padStart(2,'0');
+}
+const mesNombre = k => MES_NOMBRE[MES_BASE.indexOf(String(k).slice(0,3))]+' '+(String(k).length>3 ? 2000+Number(String(k).slice(3)) : 2026);
+const mesFuera = k => !!k && !MESES.includes(k);
+const msgMesFuera = k => '⛔ El documento es de '+mesNombre(k)+' y el presupuesto va de Marzo 2026 a Febrero 2027. No se carga.';
 const RUBRO_STYLE = {
   LOGISTICA:  {bg:'rgba(26,159,212,.12)',  color:'#1a9fd4', label:'🚚 Logística'},
   TECNOLOGIA: {bg:'rgba(139,92,246,.12)',  color:'#8b5cf6', label:'💻 Tecnología'},
@@ -1007,11 +1020,10 @@ async function logiHandlePDF(input){
     document.getElementById('upZonePdf').classList.add('loaded');
 
     // ── Validación: mes de la factura debe coincidir con el mes seleccionado ──
-    const MES_MAP_LOGI = {'01':'ene','02':'feb','03':'mar','04':'abr','05':'may','06':'jun','07':'jul','08':'ago','09':'sep','10':'oct','11':'nov','12':'dic'};
     let mesFacLogi = null;
     if(fac.fecha && fac.fecha !== '—'){
       const partesF = fac.fecha.split('/');
-      if(partesF.length>=2) mesFacLogi = MES_MAP_LOGI[partesF[1]];
+      if(partesF.length>=2) mesFacLogi = mesKey(partesF[1], partesF[2]);
     }
     const mesNoCoincide = mesFacLogi && mesFacLogi !== logiMesActual;
 
@@ -1028,7 +1040,7 @@ async function logiHandlePDF(input){
     ]);
 
     if(mesNoCoincide){
-      logiShowMsg('msgPdf','⛔ Esta factura es de '+MESES_LABEL[mesFacLogi]+' pero estás cargando '+MESES_LABEL[logiMesActual]+'. Cambiá de mes o subí la factura correcta.','err');
+      logiShowMsg('msgPdf','⛔ Esta factura es de '+mesNombre(mesFacLogi)+' pero estás cargando '+mesNombre(logiMesActual)+'. Cambiá de mes o subí la factura correcta.','err');
     } else {
       logiShowMsg('msgPdf','✓ Factura leída · T.C. $'+fac.tc.toLocaleString('es-AR')+' tomado de la factura','ok');
     }
@@ -1102,9 +1114,8 @@ function logiConfirmManual(){
   document.getElementById('upZonePdf').classList.add('loaded');
 
   // Validación de mes también en carga manual
-  const MES_MAP_LOGI2 = {'01':'ene','02':'feb','03':'mar','04':'abr','05':'may','06':'jun','07':'jul','08':'ago','09':'sep','10':'oct','11':'nov','12':'dic'};
   let mesFacLogi2=null;
-  if(fecha&&fecha!=='—'){ const p=fecha.split('/'); if(p.length>=2) mesFacLogi2=MES_MAP_LOGI2[p[1]]; }
+  if(fecha&&fecha!=='—'){ const p=fecha.split('/'); if(p.length>=2) mesFacLogi2=mesKey(p[1], p[2]); }
   const mesNoCoincide2 = mesFacLogi2 && mesFacLogi2 !== logiMesActual;
   logiPendingFacMesValido = !mesNoCoincide2;
 
@@ -1114,7 +1125,7 @@ function logiConfirmManual(){
     ['IVA USD', fmtUSD(ivaUSD)],['Total USD', fmtUSD(totalUSD)],
   ]);
   if(mesNoCoincide2){
-    logiShowMsg('msgPdf','⛔ Esta factura es de '+MESES_LABEL[mesFacLogi2]+' pero estás cargando '+MESES_LABEL[logiMesActual]+'.','err');
+    logiShowMsg('msgPdf','⛔ Esta factura es de '+mesNombre(mesFacLogi2)+' pero estás cargando '+mesNombre(logiMesActual)+'.','err');
   } else {
     logiShowMsg('msgPdf','✓ Datos cargados manualmente','ok');
   }
@@ -1402,7 +1413,6 @@ let caMesActual = 'jun';
 let caPendingFac = null;
 // Pesos (kg) de las terminales Alleata: 2kg / 4kg / 6kg según lo acordado
 const CA_PESOS_ALLEATA = ['2','4','6'];
-const CA_MES_MAP = {'01':'ene','02':'feb','03':'mar','04':'abr','05':'may','06':'jun','07':'jul','08':'ago','09':'sep','10':'oct','11':'nov','12':'dic'};
 
 // ── Cabify (transporte) + CALOG (logística/Cabify Logistics) ────────────────
 // Son 2 empresas distintas que facturan por separado el mismo servicio:
@@ -1535,7 +1545,7 @@ function claroResumenDetFact(d){
 }
 
 // Mapeo columna → mes: la planilla tiene bloques de 6 cols por mes
-const CLARO_MES_ORDER = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const CLARO_MES_ORDER = [...MES_BASE,'ene27','feb27'];
 
 async function claroHandleXLS(input) {
   const file=input.files[0]; if(!file) return;
@@ -1545,7 +1555,11 @@ async function claroHandleXLS(input) {
   try {
     const buf=await file.arrayBuffer();
     const wb=XLSX.read(buf,{type:'array'});
-    const sheetName=wb.SheetNames.find(n=>n.toLowerCase().includes('desglose mensual 26'))||wb.SheetNames[0];
+    // La planilla tiene una hoja por año. Para 2027 no se cae nunca en la de 2026.
+    const es2027=anioMes(claroMesActual)===2027;
+    const hoja=wb.SheetNames.find(n=>n.toLowerCase().includes('desglose mensual '+(es2027?'27':'26')));
+    if(es2027 && !hoja){ claroShowMsg('claroMsgXls','La planilla no tiene la hoja "Desglose mensual 27". No se puede leer '+mesNombre(claroMesActual)+'.','err'); return; }
+    const sheetName=hoja||wb.SheetNames[0];
     const ws=wb.Sheets[sheetName];
     const data=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
 
@@ -1554,9 +1568,9 @@ async function claroHandleXLS(input) {
     // Una factura de junio vence en julio, así que el bloque correcto a leer
     // es el del mes SIGUIENTE (m+1), no el del mes seleccionado.
     const m=claroMesActual;
-    const colIdx=CLARO_MES_ORDER.indexOf(m); // 0-5
+    const colIdx=MES_BASE.indexOf(m.slice(0,3)); // 0-11, dentro de la hoja del año
     const colIdxVto=colIdx+1; // bloque "VTO {mes siguiente}"
-    const mesVtoLabel=MESES_LABEL[CLARO_MES_ORDER[colIdxVto]]||MESES_LABEL[m];
+    const mesVtoLabel=MES_NOMBRE[colIdxVto%12];
     const colOffset=colIdxVto*6; // cada bloque ocupa 6 columnas
 
     // Buscar fila con SUBTOTAL Alleata y TOTAL
@@ -1643,12 +1657,13 @@ async function claroHandlePDF(input) {
     const totalFac=totalMatch?logiParseNum(totalMatch[1]):0;
 
     // Detectar mes de la fecha de factura
-    const MES_MAP = {'01':'ene','02':'feb','03':'mar','04':'abr','05':'may','06':'jun','07':'jul','08':'ago','09':'sep','10':'oct','11':'nov','12':'dic'};
     let mesFac = claroMesActual;
     if(fecha && fecha !== '—'){
       const partes = fecha.split('/'); // dd/mm/yyyy
-      if(partes.length>=2) mesFac = MES_MAP[partes[1]] || claroMesActual;
+      if(partes.length>=3) mesFac = mesKey(partes[1], partes[2]) || claroMesActual;
     }
+    if(mesFuera(mesFac)){ claroPendingPDF=null; claroCheckBtn(); claroShowMsg('claroMsgPdf',msgMesFuera(mesFac),'err'); return; }
+
     // Si el mes detectado difiere del seleccionado, actualizar
     if(mesFac !== claroMesActual){
       claroMesActual = mesFac;
@@ -1709,10 +1724,9 @@ function claroParseDetFact(text){
   if(!rows.length) throw new Error('No se encontraron filas de detalle.');
   const cuenta=new Map(); rows.forEach(r=>cuenta.set(r.nro,(cuenta.get(r.nro)||0)+1));
   const nro=[...cuenta.entries()].sort((a,b)=>b[1]-a[1])[0][0];
-  const MES_MAP={'01':'ene','02':'feb','03':'mar','04':'abr','05':'may','06':'jun','07':'jul','08':'ago','09':'sep','10':'oct','11':'nov','12':'dic'};
   const ppal=rows.filter(r=>r.nro===nro);
   const fin=ppal[0].fin, ini=ppal[0].ini;
-  const mes=MES_MAP[(fin.split('/')[1]||'')]||null;
+  const mes=mesKey(fin.split('/')[1], (fin.split('/')[2]||'').slice(0,4));
   const lineas=new Set(), lineasSim=new Set(), planes={};
   let neto=0, imp=0, total=0;
   ppal.forEach(r=>{
@@ -1758,6 +1772,7 @@ async function claroHandleDET(input){
   try{
     const res=claroParseDetFact(await claroLeerDetFile(file));
     if(!res.mes) throw new Error('No pude detectar el mes del ciclo ('+res.fin+').');
+    if(mesFuera(res.mes)) throw new Error(msgMesFuera(res.mes));
     if(res.mes!==claroMesActual){
       claroMesActual=res.mes;
       document.getElementById('claroSub').textContent=MESES_LABEL[res.mes]+' '+anioMes(res.mes)+' · Chips Alleata · (mes detectado del detalle)';
@@ -1792,7 +1807,7 @@ async function claroHandleDET(input){
       claroShowPreview('claroPrevDet',[...filas,
         ['vs '+MESES_LABEL[ant.mes]+' (líneas SIM)', a.size+' → '+b.size+' · bajas: '+bajas+' · altas: '+altas]]);
     } else if(CLARO_MES_ORDER.indexOf(res.mes)>0){
-      const prevLbl=MESES_LABEL[CLARO_MES_ORDER[CLARO_MES_ORDER.indexOf(res.mes)-1]];
+      const prevLbl=mesNombre(CLARO_MES_ORDER[CLARO_MES_ORDER.indexOf(res.mes)-1]);
       const e=document.getElementById('claroPrevDet');
       if(e) e.innerHTML+=`<div class="up-prow"><span class="pk">vs ${prevLbl}</span><span class="pv" style="color:var(--text-muted)">sin detalle de ${prevLbl} cargado: no se compara</span></div>`;
     }
@@ -2015,9 +2030,8 @@ async function napseHandlePDF(input){
     if(!fac){ napseShowMsg('No se pudo leer el PDF de Napse.','err'); return; }
 
     // Validar mes
-    const MES_MAP_N={'01':'ene','02':'feb','03':'mar','04':'abr','05':'may','06':'jun','07':'jul','08':'ago'};
     let mesFac=null;
-    if(fac.fecha&&fac.fecha!=='—'){ const p=fac.fecha.split('/'); if(p.length>=2) mesFac=MES_MAP_N[p[1]]; }
+    if(fac.fecha&&fac.fecha!=='—'){ const p=fac.fecha.split('/'); if(p.length>=2) mesFac=mesKey(p[1], p[2]); }
     const mesOk = !mesFac || mesFac===napseMesActual;
 
     document.getElementById('napseZonePdf').classList.add('loaded');
@@ -2031,7 +2045,7 @@ async function napseHandlePDF(input){
         ['IVA $', fmt(fac.ivaUSD)],
         ['▶ REAL en $', fmt(fac.totalUSD)],
       ]);
-      if(!mesOk){ napseShowMsg('⛔ Esta ND es de '+MESES_LABEL[mesFac]+' pero estás cargando '+MESES_LABEL[napseMesActual]+'.','err'); return; }
+      if(!mesOk){ napseShowMsg('⛔ Esta ND es de '+mesNombre(mesFac)+' pero estás cargando '+mesNombre(napseMesActual)+'.','err'); return; }
       const facsND=napseFacturas[napseMesActual]||[];
       if(facsND.find(f=>f.numero===fac.numero)){ napseShowMsg('⚠️ Ya cargaste la ND '+fac.numero,'err'); return; }
       napseShowMsg('✓ Nota de Débito leída · REAL: '+fmt(fac.totalUSD),'ok');
@@ -2052,7 +2066,7 @@ async function napseHandlePDF(input){
     ]);
 
     if(!mesOk){
-      napseShowMsg('⛔ Esta factura es de '+MESES_LABEL[mesFac]+' pero estás cargando '+MESES_LABEL[napseMesActual]+'.','err');
+      napseShowMsg('⛔ Esta factura es de '+mesNombre(mesFac)+' pero estás cargando '+mesNombre(napseMesActual)+'.','err');
       return;
     }
 
@@ -2298,6 +2312,7 @@ async function caHandlePDF(input){
     }
 
     // Detectar mes de la factura y cambiar si difiere del seleccionado
+    if(mesFuera(fac.mesFac)){ caShowMsg(msgMesFuera(fac.mesFac),'err'); return; }
     if(fac.mesFac && fac.mesFac!==caMesActual){
       caMesActual=fac.mesFac;
       document.getElementById('caSub').textContent=MESES_LABEL[fac.mesFac]+' '+anioMes(fac.mesFac)+' · Servicios de mensajería · (mes detectado del PDF)';
@@ -2355,7 +2370,7 @@ function caParsePDF(text){
 
     const fechaM=text.match(/Fecha:\s*(\d{2})[.\/-](\d{2})[.\/-](\d{4})/);
     const fecha=fechaM?fechaM[1]+'/'+fechaM[2]+'/'+fechaM[3]:'—';
-    const mesFac=fechaM?CA_MES_MAP[fechaM[2]]:null;
+    const mesFac=fechaM?mesKey(fechaM[2], fechaM[3]):null;
 
     const totalM=text.match(/Total\s+General\s*([\d.,]+)/i);
     let totalFactura=totalM?logiParseNum(totalM[1]):0;
@@ -2614,6 +2629,7 @@ async function cabifyHandlePDF(input){
     if(!fac){ cabifyShowMsg('No se pudo leer la factura (¿es de Cabify S.A o CALOG S.A?). Verificá el PDF.','err'); return; }
 
     // Detectar mes de la factura y cambiar si difiere del seleccionado
+    if(mesFuera(fac.mesFac)){ cabifyShowMsg(msgMesFuera(fac.mesFac),'err'); return; }
     if(fac.mesFac && fac.mesFac!==cabifyMesActual){
       cabifyMesActual=fac.mesFac;
       document.getElementById('cabifySub').textContent=MESES_LABEL[fac.mesFac]+' '+anioMes(fac.mesFac)+' · Cabify (transporte) + CALOG (entregas) · (mes detectado del PDF)';
@@ -2662,7 +2678,7 @@ function cabifyParsePDF(text){
     // Fecha viene en ISO: "Fecha: 2026-06-30"
     const fechaISO=text.match(/Fecha:\s*(\d{4})-(\d{2})-(\d{2})/);
     const fecha=fechaISO?`${fechaISO[3]}/${fechaISO[2]}/${fechaISO[1]}`:'—';
-    const mesFac=fechaISO?CA_MES_MAP[fechaISO[2]]:null;
+    const mesFac=fechaISO?mesKey(fechaISO[2], fechaISO[1]):null;
 
     // Distinguir Cabify S.A (transporte) de CALOG S.A (Cabify Logistics, entregas)
     let empresa='Cabify/CALOG (sin identificar)';
@@ -2951,6 +2967,7 @@ async function epsaHandlePDF(input){
     // El mes de gasto se toma de la FECHA DE EMISIÓN de la factura
     // (decisión confirmada por el usuario — antes se probó con el campo
     // PERIODO, pero se prefirió imputar por fecha de emisión).
+    if(mesFuera(fac.mesFac)){ epsaShowMsg(msgMesFuera(fac.mesFac),'err'); return; }
     if(fac.mesFac && fac.mesFac!==epsaMesActual){
       epsaMesActual=fac.mesFac;
       document.getElementById('epsaSub').textContent=MESES_LABEL[fac.mesFac]+' '+anioMes(fac.mesFac)+' · Servicios de mensajería (EPSA) · (mes detectado de la fecha de emisión)';
@@ -3036,8 +3053,8 @@ function epsaParsePDF(text){
     const vto=vtoM?vtoM[1]:'—';
 
     // Mes de gasto = mes de la fecha de EMISIÓN de la factura
-    const mesEmisionM=fecha.match(/^\d{2}\/(\d{2})\/\d{4}$/);
-    const mesFac=mesEmisionM?CA_MES_MAP[mesEmisionM[1]]:null;
+    const mesEmisionM=fecha.match(/^\d{2}\/(\d{2})\/(\d{4})$/);
+    const mesFac=mesEmisionM?mesKey(mesEmisionM[1], mesEmisionM[2]):null;
 
     // Período facturado (informativo — el mes del servicio prestado, que
     // puede diferir del mes de emisión; se muestra en la ficha pero ya
@@ -3555,8 +3572,9 @@ async function cotoGuardar(){
 
   // mes de gasto = mes de la fecha del ticket
   let mesTicket=cotoMesActual;
-  const fm=(t.fecha||'').match(/^\d{2}\/(\d{2})\/\d{4}$/);
-  if(fm && CA_MES_MAP[fm[1]]) mesTicket=CA_MES_MAP[fm[1]];
+  const fm=(t.fecha||'').match(/^\d{2}\/(\d{2})\/(\d{4})$/);
+  if(fm) mesTicket=mesKey(fm[1], fm[2])||mesTicket;
+  if(mesFuera(mesTicket)){ cotoShowMsg(msgMesFuera(mesTicket),'err'); return; }
   if(mesTicket!==cotoMesActual){
     cotoMesActual=mesTicket;
     document.getElementById('cotoSub').textContent=MESES_LABEL[mesTicket]+' '+anioMes(mesTicket)+' · Insumos (tickets de supermercado) · (mes detectado de la fecha del ticket)';
@@ -3747,7 +3765,6 @@ function mlParseInvoiceText(text){
     // Se busca primero pegada al N° de comprobante (patrón típico AFIP:
     // "Factura A Nº XXXXX-XXXXXXXX DD-MM-YYYY"), y solo si no aparece ahí
     // cerca, se cae al fallback de la primera fecha de todo el texto.
-    const MESES_NUM=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
     let fechaM=null;
     if(nroM){
       const despuesDeNro=joined.slice(nroM.index+nroM[0].length, nroM.index+nroM[0].length+60);
@@ -3757,7 +3774,7 @@ function mlParseInvoiceText(text){
     const fecha=fechaM?`${fechaM[1]}-${fechaM[2]}-${fechaM[3]}`:'—';
     let mesFactura=null;
     if(fechaM){
-      mesFactura=MESES_NUM[parseInt(fechaM[2],10)-1]||null;
+      mesFactura=mesKey(fechaM[2], fechaM[3]);
     }
 
     // CUIT del proveedor. FIX 24/08: antes se tomaba el primer "Cuit:" del
@@ -3827,7 +3844,7 @@ async function mlHandleFile(input){
 
     mlRenderPending();
     if(!mesOk){
-      mlShowMsg('⛔ Esta factura parece ser de '+MESES_LABEL[mesFac]+' pero estás cargando '+MESES_LABEL[mlMesActual]+'. Revisá la fecha abajo (podés corregirla si el parseo se equivocó).','err');
+      mlShowMsg('⛔ Esta factura parece ser de '+mesNombre(mesFac)+' pero estás cargando '+mesNombre(mlMesActual)+'. Revisá la fecha abajo (podés corregirla si el parseo se equivocó).','err');
     } else if(parsed?.total){
       mlShowMsg('✓ Factura leída · Total: '+fmt(parsed.total)+' · revisá los datos antes de confirmar','ok');
     } else {
@@ -3883,8 +3900,9 @@ async function mlGuardar(){
 
   // mes de gasto = mes de la fecha de la factura (igual criterio que Coto)
   let mesFac=mlMesActual;
-  const fm=(t.fecha||'').match(/^\d{2}-(\d{2})-\d{4}$/);
-  if(fm && CA_MES_MAP[fm[1]]) mesFac=CA_MES_MAP[fm[1]];
+  const fm=(t.fecha||'').match(/^\d{2}-(\d{2})-(\d{4})$/);
+  if(fm) mesFac=mesKey(fm[1], fm[2])||mesFac;
+  if(mesFuera(mesFac)){ mlShowMsg(msgMesFuera(mesFac),'err'); return; }
   if(mesFac!==mlMesActual){
     mlMesActual=mesFac;
     document.getElementById('mlSub').textContent=MESES_LABEL[mesFac]+' '+anioMes(mesFac)+' · Insumos (compras Mercado Libre) · (mes detectado de la fecha de la factura)';
@@ -4065,7 +4083,6 @@ function spbParseInvoiceText(text){
     }
     numero=numero||'—';
 
-    const MESES_NUM=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
     // Fecha: "Emisión:" es la etiqueta específica de fecha de emisión en
     // este formato de factura (SimpleTempo) — mucho más confiable que
     // "primera fecha del documento", que puede matchear por error un
@@ -4091,7 +4108,7 @@ function spbParseInvoiceText(text){
     const fecha=fechaM?`${fechaM[1]}-${fechaM[2]}-${fechaM[3]}`:'—';
     let mesFactura=null;
     if(fechaM){
-      mesFactura=MESES_NUM[parseInt(fechaM[2],10)-1]||null;
+      mesFactura=mesKey(fechaM[2], fechaM[3]);
     }
 
     // Cantidad de unidades — "CANT. TOTAL DE UNIDADES: 500.00"
@@ -4141,7 +4158,7 @@ async function spbHandleFile(input){
 
     spbRenderPending();
     if(!mesOk){
-      spbShowMsg('⛔ Esta factura parece ser de '+MESES_LABEL[mesFac]+' pero estás cargando '+MESES_LABEL[spbMesActual]+'. Revisá la fecha abajo (podés corregirla si el parseo se equivocó).','err');
+      spbShowMsg('⛔ Esta factura parece ser de '+mesNombre(mesFac)+' pero estás cargando '+mesNombre(spbMesActual)+'. Revisá la fecha abajo (podés corregirla si el parseo se equivocó).','err');
     } else if(parsed?.total){
       spbShowMsg('✓ Factura leída · Total: '+fmt(parsed.total)+(parsed.cantidad?' · '+parsed.cantidad+' unidades':' · ⚠️ no se detectó la cantidad, completala a mano')+' · revisá los datos antes de confirmar','ok');
     } else {
@@ -4196,8 +4213,9 @@ async function spbGuardar(){
   }
 
   let mesFac=spbMesActual;
-  const fm=(t.fecha||'').match(/^\d{2}-(\d{2})-\d{4}$/);
-  if(fm && CA_MES_MAP[fm[1]]) mesFac=CA_MES_MAP[fm[1]];
+  const fm=(t.fecha||'').match(/^\d{2}-(\d{2})-(\d{4})$/);
+  if(fm) mesFac=mesKey(fm[1], fm[2])||mesFac;
+  if(mesFuera(mesFac)){ spbShowMsg(msgMesFuera(mesFac),'err'); return; }
   if(mesFac!==spbMesActual){
     spbMesActual=mesFac;
     document.getElementById('spbSub').textContent=MESES_LABEL[mesFac]+' '+anioMes(mesFac)+' · Insumos (SuperBol SRL) · (mes detectado de la fecha de la factura)';
@@ -4351,7 +4369,6 @@ function oriParseInvoiceText(text){
     // "2662,00" · "1.234,50" (formato argentino) · "1534.000000" (TC con punto decimal)
     const num=s=>{ s=String(s||'').trim(); if(!s) return 0;
       return s.includes(',') ? (parseFloat(s.replace(/\./g,'').replace(',','.'))||0) : (parseFloat(s)||0); };
-    const MESES_NUM=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 
     // N° de factura = "Comp. Nro" (8 dígitos, ej. 00001469), sin punto de venta.
     // Si el lector de PDF separó la etiqueta del valor, se busca el número
@@ -4371,7 +4388,7 @@ function oriParseInvoiceText(text){
     const perM=j.match(new RegExp('Per[ií]odo\\s+Facturado\\s+Desde:?\\s*'+D,'i'))
       ||(bloque?[null,bloque[1],bloque[2],bloque[3]]:null);
     const mesRef=perM||emM;
-    const mesFactura=mesRef?(MESES_NUM[parseInt(mesRef[2],10)-1]||null):null;
+    const mesFactura=mesRef?mesKey(mesRef[2], mesRef[3]):null;
 
     const enUSD=/Moneda:?\s*USD/i.test(j);
     const tcM=j.match(/tipo\s+de\s+cambio\s+consignado\s+de\s*([\d.,]+)/i);
@@ -4423,7 +4440,9 @@ async function oriHandleFile(input){
     oriRenderPending();
     const pesos=oriTotalPesos(oriPendingFactura);
     const difiere=p?.totalPesosFactura && Math.abs(p.totalPesosFactura-pesos)>1;
-    if(oriPendingFactura.mes!==oriMesActual){
+    if(mesFuera(oriPendingFactura.mes)){
+      oriShowMsg(msgMesFuera(oriPendingFactura.mes)+' Si la fecha se leyó mal, elegí el mes abajo.','err');
+    } else if(oriPendingFactura.mes!==oriMesActual){
       oriShowMsg('⛔ Esta factura parece ser de '+MESES_LABEL[oriPendingFactura.mes]+' pero estás cargando '+MESES_LABEL[oriMesActual]+'. Se va a imputar a '+MESES_LABEL[oriPendingFactura.mes]+' (podés cambiar el mes abajo).','err');
     } else if(p?.totalUSD){
       oriShowMsg('✓ Factura leída · '+fmtUSD(p.totalUSD)+' × TC '+p.tc+' = '+fmt(pesos)+(difiere?' · ⚠️ la factura indica '+fmt(p.totalPesosFactura)+', revisá el TC':'')+' · revisá los datos antes de confirmar','ok');
@@ -4452,7 +4471,7 @@ function oriRenderPending(){
         <div><label style="${lb}">N° de factura</label><input type="text" value="${esc(t.numero)}" oninput="oriPendingFactura.numero=this.value" style="${st}"></div>
         <div><label style="${lb}">Fecha emisión (DD-MM-YYYY)</label><input type="text" value="${esc(t.fecha)}" oninput="oriPendingFactura.fecha=this.value" style="${st}"></div>
         <div><label style="${lb}">Mes a imputar (período facturado)</label>
-          <select onchange="oriPendingFactura.mes=this.value" style="${st}">${MESES.map(m=>`<option value="${m}"${m===t.mes?' selected':''}>${MESES_LABEL[m]}</option>`).join('')}</select></div>
+          <select onchange="oriPendingFactura.mes=this.value" style="${st}">${mesFuera(t.mes)?`<option value="${t.mes}" selected>— ${mesNombre(t.mes)}: fuera del presupuesto —</option>`:''}${MESES.map(m=>`<option value="${m}"${m===t.mes?' selected':''}>${MESES_LABEL[m]} ${anioMes(m)}</option>`).join('')}</select></div>
         <div><label style="${lb}">Tipo de cambio</label><input type="number" step="0.01" value="${t.tc}" oninput="oriPendingFactura.tc=parseFloat(this.value)||1;oriActualizarPesos()" style="${st};text-align:right"></div>
         <div><label style="${lb}">Neto gravado (USD)</label><input type="number" step="0.01" value="${t.subtotalUSD}" oninput="oriPendingFactura.subtotalUSD=parseFloat(this.value)||0" style="${st};text-align:right"></div>
         <div><label style="${lb}">IVA 21% (USD)</label><input type="number" step="0.01" value="${t.ivaUSD}" oninput="oriPendingFactura.ivaUSD=parseFloat(this.value)||0" style="${st};text-align:right"></div>
@@ -4473,6 +4492,7 @@ async function oriGuardar(){
   const t=oriPendingFactura; if(!t) return;
   if(!t.totalUSD){ oriShowMsg('El total no puede ser 0 — completalo antes de guardar.','err'); return; }
   const mes=t.mes||oriMesActual;
+  if(mesFuera(mes)){ oriShowMsg(msgMesFuera(mes)+' Si la fecha se leyó mal, elegí el mes.','err'); return; }
   if((oriFacturas[mes]||[]).find(f=>f.numero===t.numero && t.numero!=='—')){
     oriShowMsg('⚠️ Ya cargaste la factura '+t.numero+' en '+MESES_LABEL[mes]+'.','err');
     return;
@@ -4636,7 +4656,7 @@ function telecomAnalizar(items){
   const perM=perF&&perF.cols.map(c=>c.s).join(' ').match(/(\d{2}\/\d{2}\/\d{4})\s*al\s*(\d{2}\/\d{2}\/\d{4})/i);
   an.periodo=perM?perM[1]+' → '+perM[2]:null;
   an.periodoHasta=perM?perM[2]:null;
-  an.mes=an.periodoHasta?CA_MES_MAP[an.periodoHasta.slice(3,5)]:null;     // mes de la factura = mes en que termina el período
+  an.mes=an.periodoHasta?mesKey(an.periodoHasta.slice(3,5), an.periodoHasta.slice(6,10)):null;     // mes de la factura = mes en que termina el período
   an.anio=an.periodoHasta?Number(an.periodoHasta.slice(6,10)):null;
 
   // Análisis: lo que antes resumía la planilla
@@ -4776,8 +4796,8 @@ async function telecomHandlePDF(input){
   try{
     const an=telecomAnalizar(await telecomPdfAItems(await file.arrayBuffer()));
     if(!an.cab.planes&&!an.lineas.length){ telecomShowMsg('telecomMsgPdf','No se pudo leer la factura de Telecom. Verificá que sea el PDF de Personal (la primera hoja con "Cargos del mes").','err'); return; }
-    if(!an.mes||!MESES.includes(an.mes)||an.anio!==2026){
-      telecomShowMsg('telecomMsgPdf','El período de la factura ('+(an.periodo||'?')+') queda fuera de los meses del presupuesto (Mar–Oct 2026).','err'); return;
+    if(!an.mes||mesFuera(an.mes)){
+      telecomShowMsg('telecomMsgPdf','El período de la factura ('+(an.periodo||'?')+') queda fuera de los meses del presupuesto (Mar 2026 – Feb 2027).','err'); return;
     }
     // El mes sale del período facturado (criterio de la planilla de Axel); si no es el del modal, se cambia.
     if(an.mes!==telecomMesActual){
@@ -4942,7 +4962,8 @@ async function amazonHandlePDF(input){
       mesFac=fac.mesFactura;
     } else if(fac.periodo){
       const mMatch=fac.periodo.match(/(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)/i);
-      if(mMatch) mesFac=mMatch[1].toLowerCase();
+      const aM=fac.periodo.match(/20\d{2}/);
+      if(mMatch) mesFac=mesKey(MES_BASE.indexOf(mMatch[1].toLowerCase())+1, aM&&aM[0])||mesFac;
     }
     const mesOk=mesFac===amazonMesActual;
 
@@ -4986,7 +5007,7 @@ async function amazonHandlePDF(input){
     amazonUpdateRealPreview();
 
     if(!mesOk){
-      amazonShowMsg('⛔ Esta factura es de '+MESES_LABEL[mesFac]+' pero estás cargando '+MESES_LABEL[amazonMesActual]+'.','err');
+      amazonShowMsg('⛔ Esta factura es de '+mesNombre(mesFac)+' pero estás cargando '+mesNombre(amazonMesActual)+'.','err');
       return;
     }
     amazonShowMsg('✓ Factura leída · Total: '+fmtUSD(fac.totalUSD)+' · Ingresá el T.C. del día de pago','ok');
@@ -5016,11 +5037,11 @@ function amazonParsePDF(text){
     const fechaFacEsM=text.match(/Factura emitida\s*(\d{1,2})\s+([A-Za-zé]+)\.?\s+(\d{4})/i);
 
     if(fechaFacEngM){
-      mesFactura=ENG_MESES[fechaFacEngM[1].toLowerCase()]||null;
+      mesFactura=mesKey(MES_BASE.indexOf(ENG_MESES[fechaFacEngM[1].toLowerCase()])+1, fechaFacEngM[3]);
       fechaFactura=fechaFacEngM[2]+'/'+fechaFacEngM[1]+'/'+fechaFacEngM[3];
     } else if(fechaFacEsM){
       const mesTxt=fechaFacEsM[2].toLowerCase().replace('.','').substring(0,3);
-      mesFactura=ESP_MESES.includes(mesTxt)?mesTxt:null;
+      mesFactura=mesKey(ESP_MESES.indexOf(mesTxt)+1, fechaFacEsM[3]);
       fechaFactura=fechaFacEsM[1]+'/'+fechaFacEsM[2]+'/'+fechaFacEsM[3];
     }
 
