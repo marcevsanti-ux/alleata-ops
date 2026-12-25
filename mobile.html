@@ -473,7 +473,7 @@ textarea{width:100%;background:var(--navy-700);border:1px solid var(--border2);c
       <option value="Mal indicados los horarios">Mal indicados los horarios</option>
     </select>
 
-    <label class="label" style="margin-bottom:6px;display:block">Observaciones</label>
+    <label class="label" style="margin-bottom:6px;display:block">Observaciones <span id="notasRequeridaLabel" style="color:var(--red);display:none">*requeridas: escribí el motivo</span></label>
     <textarea id="modalCierre-notas" rows="3" placeholder="Opcional: descripción de lo ocurrido..." style="margin-bottom:12px"></textarea>
 
     <!-- SIM NUEVA — solo para Rollout real (obligatorio antes de poder confirmar) -->
@@ -3136,6 +3136,9 @@ function openCierreModal(id,resultado){
   document.getElementById('modalCierre-datoEnvio').value='';
   document.getElementById('modalCierre-title').textContent=resultado==='Entregado'?'✅ Confirmar entrega':(resultado==='Reprogramar'?'🔄 Reprogramar entrega':'❌ Registrar entrega fallida');
   document.getElementById('modalCierre-confirm').style.background=resultado==='Entregado'?'var(--green)':(resultado==='Reprogramar'?'#f59e0b':'var(--red)');
+  const pideMotivo=resultado==='Fallido'||resultado==='Reprogramar';
+  document.getElementById('notasRequeridaLabel').style.display=pideMotivo?'inline':'none';
+  document.getElementById('modalCierre-notas').placeholder=pideMotivo?'Escribí el motivo (ej: cliente rechaza la entrega)':'Opcional: descripción de lo ocurrido...';
   document.getElementById('fotoRequeridaLabel').style.display='none';
   document.getElementById('fotoLabelText').textContent='Tocar para sacar foto';
   document.getElementById('fotoPreview').style.display='none';
@@ -3204,6 +3207,13 @@ async function confirmarCierreOT(){
   const resultado=document.getElementById('modalCierre-resultado').value;
   const notas=document.getElementById('modalCierre-notas').value.trim();
   const datoEnvio=document.getElementById('modalCierre-datoEnvio').value;
+
+  // Fallido y Reprogramar: el motivo es obligatorio (va en el aviso de Ally).
+  if((resultado==='Fallido'||resultado==='Reprogramar')&&!notas){
+    alert('Escribí el motivo en Observaciones.');
+    document.getElementById('modalCierre-notas').focus();
+    return;
+  }
 
   // Validar foto requerida para "Mal indicada la dirección"
   if(datoEnvio==='Mal indicada la dirección'&&!_fotoBlob){
