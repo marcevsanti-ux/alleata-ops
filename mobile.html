@@ -166,7 +166,7 @@ textarea{width:100%;background:var(--navy-700);border:1px solid var(--border2);c
       <div class="login-logo">
         <img id="loginLogo" src="" alt="Alleata">
         <div class="login-sub">Portal de Operaciones</div>
-        <div class="login-version">v2.15.4 · mobile</div>
+        <div class="login-version">v2.16.0 · mobile</div>
       </div>
       <div class="field"><label class="label">Email</label><input class="input" id="lEmail" type="email" placeholder="usuario@alleata.com" autocomplete="email"></div>
       <div class="field"><label class="label">Contraseña</label><input class="input" id="lPass" type="password" placeholder="••••••••" autocomplete="current-password"></div>
@@ -183,7 +183,7 @@ textarea{width:100%;background:var(--navy-700);border:1px solid var(--border2);c
     <img id="appLogo" src="" alt="Alleata">
     <div class="topbar-title" id="topbarTitle">Operaciones</div>
     <button id="btnSyncRapido" onclick="syncRapido()" title="Actualizar estados desde Salesforce (sin esperar los 10min)" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;padding:4px 6px;line-height:1">🔄</button>
-    <div class="topbar-version" onclick="_tocarVersion()">v2.15.4</div>
+    <div class="topbar-version" onclick="_tocarVersion()">v2.16.0</div>
     <div class="topbar-avatar" id="topbarAvatar" onclick="openDrawer()">?</div>
   </div>
 
@@ -210,6 +210,9 @@ textarea{width:100%;background:var(--navy-700);border:1px solid var(--border2);c
   <div class="tabs" id="tabBar">
     <div class="tab" id="tab-ruta" onclick="switchTab('ruta')">
       <span class="tab-icon">📦</span>RUTA
+    </div>
+    <div class="tab" id="tab-misot" onclick="switchTab('misot')" style="display:none">
+      <span class="tab-icon">📊</span>MIS OT
     </div>
     <div class="tab" id="tab-sims" onclick="switchTab('sims')">
       <span class="tab-icon">📡</span>SIMS
@@ -420,6 +423,11 @@ textarea{width:100%;background:var(--navy-700);border:1px solid var(--border2);c
       <button class="btn" onclick="buscarSIM()" style="padding:12px">Buscar SIM</button>
     </div>
     <div id="buscarResult"></div>
+  </div>
+
+  <!-- TAB: MIS OT — v2.16.0 -->
+  <div class="tab-content" id="content-misot">
+    <div id="misotBody"></div>
   </div>
 
   <!-- TAB: HISTORIAL -->
@@ -661,6 +669,9 @@ const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
 //     control" que ya tenía el lado de Supabase.
 //   - Resultado de SIM ahora muestra la fuente: "Confirmado en vivo con
 //     Salesforce" vs "Caché local — no se pudo confirmar"
+// Cambios v2.16.0 (26/12):
+//   - Pestaña MIS OT: OT abiertas por responsable, con plazo en días hábiles,
+//     priorizadas Instalaciones → Asistencias → Cambios y rollout.
 // Cambios v2.15.4 (05/10):
 //   - Fix: una OT que salió en Cabify Flota y quedó en Reprogramar ya no se podía volver
 //     a cargar — ni escaneando el rótulo ni a mano por número — porque ambas búsquedas
@@ -1077,9 +1088,13 @@ async function initApp(user){
     document.getElementById('tab-ruta').style.display='none';
     switchTab('sims');
   }
+  // MIS OT: cada responsable ve las suyas; el admin ve las de todo el equipo.
+  const verMisOt=isAdmin||MISOT_EQUIPO.includes(currentProfile.nombre);
+  if(verMisOt) document.getElementById('tab-misot').style.display='';
   await loadRuta();
   // Check URL param for OT scan
   const params=new URLSearchParams(window.location.search);
+  if(verMisOt&&params.get('tab')==='misot') switchTab('misot');
   const otParam=params.get('ot');
   if(otParam)await mostrarOTScaneada(otParam);
 }
@@ -1110,6 +1125,86 @@ function switchTab(tab){
   if(tab!=='sims'){detenerSimCamera();}
   if(tab==='historial')renderHistorial();
   if(tab==='desinst')loadDesinstalaciones();
+  if(tab==='misot')loadMisOt();
+}
+
+// ── MIS OT (v2.16.0) ──
+// Las reglas (equipo, estados, plazos y feriados) tienen que coincidir con
+// automations/resumenEquipo.js de alleata-agent (resumen de WhatsApp).
+const MISOT_EQUIPO=['Gonzalo Marvaldi','Andres Veyga'];
+const MISOT_ESTADOS=['Pre-Colecta','Despachado','En Proceso','Reprogramar','Configurar Terminal'];
+const MISOT_PLAZOS={'ALLEATA':5,'CORREO ARGENTINO':9,'EPSA':9};
+const MISOT_FERIADOS=['2026-10-12','2026-11-09','2026-11-23','2026-12-08','2026-12-25','2027-01-01','2027-02-08','2027-02-09','2027-03-24','2027-03-26','2027-04-02','2027-05-25','2027-06-21','2027-07-09','2027-08-16','2027-10-11','2027-12-08'];
+const MISOT_GRUPOS=[['instal','🟩 Instalaciones'],['asist','🟨 Asistencias'],['cambio','🟦 Cambios y rollout']];
+let _misot={filas:[],persona:'',abiertos:{}};
+
+function misotDiasHabiles(desde,hasta){
+  const dia=v=>new Date(v).toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'});
+  const d=new Date(dia(desde)+'T00:00:00Z'),fin=new Date(dia(hasta)+'T00:00:00Z');
+  let n=0;
+  while(d<fin){
+    d.setUTCDate(d.getUTCDate()+1);
+    const w=d.getUTCDay();
+    if(w!==0&&w!==6&&!MISOT_FERIADOS.includes(d.toISOString().slice(0,10)))n++;
+  }
+  return n;
+}
+
+function misotPreparar(o){
+  const t=(o.record_type||'').toLowerCase();
+  const tipo=t.startsWith('instal')?'instal':t.startsWith('asist')?'asist':t.startsWith('cambio')?'cambio':null;
+  const lim=MISOT_PLAZOS[(o.logistica||'').toUpperCase().trim()]||null;
+  const dias=o.sf_created_at?misotDiasHabiles(o.sf_created_at,new Date()):null;
+  const est=(!lim||dias===null)?'sin':dias>lim?'vencida':dias>=lim-1?'porvencer':'plazo';
+  return {...o,tipo,lim,dias,est,atraso:est==='sin'?-9999:dias-lim};
+}
+
+async function loadMisOt(){
+  const cont=document.getElementById('misotBody');
+  cont.innerHTML='<div class="card">Cargando...</div>';
+  const isAdmin=currentProfile.rol==='admin';
+  const{data,error}=await sb.from('sf_workorders')
+    .select('workorder_number,record_type,status,logistica,responsable,cuenta,nombre_comercio,ciudad,sf_created_at')
+    .in('responsable',isAdmin?MISOT_EQUIPO:[currentProfile.nombre])
+    .in('status',MISOT_ESTADOS);
+  if(error){cont.innerHTML='<div class="card">No se pudieron cargar las OT: '+misotEsc(error.message)+'</div>';return;}
+  _misot.filas=(data||[]).map(misotPreparar).filter(o=>o.tipo);
+  renderMisOt();
+}
+
+function misotEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function misotPersona(p){_misot.persona=p;renderMisOt();}
+function misotAbrir(t){_misot.abiertos[t]=!_misot.abiertos[t];renderMisOt();}
+
+function renderMisOt(){
+  const isAdmin=currentProfile.rol==='admin';
+  const filas=_misot.filas.filter(o=>!_misot.persona||o.responsable===_misot.persona);
+  const cuenta=(l,e)=>l.filter(o=>o.est===e).length;
+  let h='';
+  if(isAdmin){
+    const chip=(v,txt)=>`<button onclick="misotPersona('${v}')" style="flex:1;min-height:44px;border-radius:10px;border:1px solid var(--border2);background:${_misot.persona===v?'var(--teal)':'var(--surface)'};color:#fff;font-weight:700;font-family:'Inter',sans-serif">${txt}</button>`;
+    h+=`<div style="display:flex;gap:8px;margin-bottom:12px">${chip('','Equipo')}${MISOT_EQUIPO.map(n=>chip(n,n.split(' ')[0])).join('')}</div>`;
+  }
+  h+=`<div style="font-size:13px;color:var(--text-muted);margin-bottom:8px">${filas.length} abiertas</div>`;
+  h+=`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px">`+
+    [['vencida','Vencidas','#fca5a5','rgba(239,68,68,.15)'],['porvencer','Por vencer','#fcd34d','rgba(245,158,11,.15)'],['plazo','En plazo','#6ee7b7','rgba(29,191,142,.15)']]
+    .map(([e,n,c,bg])=>`<div style="background:${bg};border-radius:10px;padding:12px"><div style="font-size:26px;font-weight:700;color:${c}">${cuenta(filas,e)}</div><div style="font-size:12px;color:${c}">${n}</div></div>`).join('')+`</div>`;
+  h+=`<div style="font-size:12px;color:var(--text-muted);margin-bottom:14px">${cuenta(filas,'sin')} sin plazo definido</div>`;
+  const color={vencida:'#fca5a5',porvencer:'#fcd34d',plazo:'#6ee7b7',sin:'var(--text-muted)'};
+  MISOT_GRUPOS.forEach(([t,titulo])=>{
+    const l=filas.filter(o=>o.tipo===t).sort((a,b)=>b.atraso-a.atraso);
+    h+=`<div style="display:flex;justify-content:space-between;margin:14px 0 8px"><div style="font-size:15px;font-weight:700">${titulo} (${l.length})</div><div style="font-size:12px;color:#fca5a5">${cuenta(l,'vencida')} vencidas</div></div>`;
+    (_misot.abiertos[t]?l:l.slice(0,3)).forEach(o=>{
+      h+=`<div class="card" style="padding:10px 12px;margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;font-size:14px"><strong>OT ${misotEsc(o.workorder_number.replace(/^0+/,''))}</strong>
+        <span style="font-weight:700;color:${color[o.est]}">${o.lim?o.dias+' / '+o.lim+' días':(o.dias??'—')+' días'}</span></div>
+        <div style="font-size:13px;margin-top:3px">${misotEsc(o.cuenta||o.nombre_comercio||'—')}</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:3px">${misotEsc([o.logistica,o.status,o.ciudad,isAdmin&&!_misot.persona?o.responsable:null].filter(Boolean).join(' · '))}</div>
+      </div>`;
+    });
+    if(l.length>3)h+=`<button onclick="misotAbrir('${t}')" style="width:100%;min-height:44px;border-radius:10px;border:1px solid var(--border2);background:transparent;color:var(--teal);font-family:'Inter',sans-serif">${_misot.abiertos[t]?'Ver menos':'Ver las '+l.length}</button>`;
+  });
+  document.getElementById('misotBody').innerHTML=h;
 }
 
 // ── DRAWER ──
