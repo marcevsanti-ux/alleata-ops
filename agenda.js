@@ -25,7 +25,7 @@
     if(st.usuario!==nombre){st={filas:[],quien:admin?'':nombre,semana:0,usuario:nombre};_seg.abierta=null;}
     c.style.display='block';
     const{data,error}=await sb.from('sf_workorders')
-      .select('sf_id,workorder_number,record_type,status,logistica,responsable,cuenta,nombre_comercio,ciudad,provincia,contacto_celular,observacion_resumen')
+      .select('sf_id,workorder_number,record_type,status,logistica,responsable,cuenta,nombre_comercio,ciudad,provincia,contacto_celular,observacion_resumen,tracking_envio,fecha_entrada_proceso,historia_ca_envio,estado_ca_envio')
       .in('responsable',admin?EQUIPO:[nombre]).in('status',ESTADOS);
     if(error){c.innerHTML='<div class="card">No se pudo cargar la agenda: '+segEsc(error.message)+'</div>';return;}
     st.filas=(data||[]).filter(o=>/^(instal|asist|cambio)/i.test(o.record_type||''));
@@ -39,7 +39,7 @@
     const hoy=segHoy(),admin=currentProfile.rol==='admin';
     const agenda=st.filas.filter(o=>(!st.quien||o.responsable===st.quien)&&segFechaAgenda(o));
     const boton=(attr,txt,activo,label)=>`<button type="button" ${attr} ${label?`aria-label="${label}"`:''} style="min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--border2);background:${activo?'var(--teal)':'var(--surface)'};color:${activo?'#06251c':'var(--text)'};font:700 13px 'Inter',sans-serif;cursor:pointer">${txt}</button>`;
-    const item=(o,tono,extra)=>`<button type="button" data-ot="${segEsc(o.workorder_number)}" style="display:block;width:100%;text-align:left;margin-bottom:6px;padding:7px 8px;border-radius:8px;cursor:pointer;font:12px 'Inter',sans-serif;color:var(--text);background:${tono};border:2px solid ${_seg.abierta===o.workorder_number?'var(--teal)':'transparent'}"><strong>${segEsc(cliente(o))}</strong><br>OT ${segEsc(numero(o))}${segEnSucursal(o)?' · 🏤 '+segEnSucursal(o).dias+' d':''}<br><span style="color:var(--text-muted)">${segEsc([admin&&!st.quien?CORTO[o.responsable]:null,extra||((_seg.hist[o.workorder_number]||[]).length+1)+'.º contacto'].filter(Boolean).join(' · '))}</span></button>`;
+    const item=(o,tono,extra)=>`<button type="button" data-ot="${segEsc(o.workorder_number)}" style="display:block;width:100%;text-align:left;margin-bottom:6px;padding:7px 8px;border-radius:8px;cursor:pointer;font:12px 'Inter',sans-serif;color:var(--text);background:${tono};border:2px solid ${_seg.abierta===o.workorder_number?'var(--teal)':'transparent'}"><strong>${segEsc(cliente(o))}</strong><br>OT ${segEsc(numero(o))}${segEnSucursal(o)?' · 🏤 '+segEnSucursal(o).dias+' d':''}<br>📞 ${segEsc(o.contacto_celular||'sin teléfono')}${segEnSucursal(o)?'<br>Suc. '+segEsc(_seg.suc[o.workorder_number]?.name||segEnSucursal(o).planta):''}<br><span style="color:var(--text-muted)">${segEsc([admin&&!st.quien?CORTO[o.responsable]:null,extra||((_seg.hist[o.workorder_number]||[]).length+1)+'.º contacto'].filter(Boolean).join(' · '))}</span></button>`;
     const lun=lunes(st.semana);
     const dias=DIAS.map((n,i)=>{const d=new Date(lun);d.setUTCDate(d.getUTCDate()+i);return {n,f:d.toISOString().slice(0,10)};});
     const vencidas=agenda.filter(o=>segFechaAgenda(o)<hoy).sort((a,b)=>segFechaAgenda(a).localeCompare(segFechaAgenda(b)));
