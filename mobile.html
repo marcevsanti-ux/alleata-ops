@@ -166,7 +166,7 @@ textarea{width:100%;background:var(--navy-700);border:1px solid var(--border2);c
       <div class="login-logo">
         <img id="loginLogo" src="" alt="Alleata">
         <div class="login-sub">Portal de Operaciones</div>
-        <div class="login-version">v2.18.0 · mobile</div>
+        <div class="login-version">v2.19.0 · mobile</div>
       </div>
       <div class="field"><label class="label">Email</label><input class="input" id="lEmail" type="email" placeholder="usuario@alleata.com" autocomplete="email"></div>
       <div class="field"><label class="label">Contraseña</label><input class="input" id="lPass" type="password" placeholder="••••••••" autocomplete="current-password"></div>
@@ -183,7 +183,7 @@ textarea{width:100%;background:var(--navy-700);border:1px solid var(--border2);c
     <img id="appLogo" src="" alt="Alleata">
     <div class="topbar-title" id="topbarTitle">Operaciones</div>
     <button id="btnSyncRapido" onclick="syncRapido()" title="Actualizar estados desde Salesforce (sin esperar los 10min)" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;padding:4px 6px;line-height:1">🔄</button>
-    <div class="topbar-version" onclick="_tocarVersion()">v2.18.0</div>
+    <div class="topbar-version" onclick="_tocarVersion()">v2.19.0</div>
     <div class="topbar-avatar" id="topbarAvatar" onclick="openDrawer()">?</div>
   </div>
 
@@ -633,7 +633,7 @@ textarea{width:100%;background:var(--navy-700);border:1px solid var(--border2);c
   </div>
 </div>
 
-<script src="seguimiento.js?v=2.18.0"></script>
+<script src="seguimiento.js?v=2.19.0"></script>
 <script>
 // Iconos reutilizables — reemplazan el texto plano "WA" y el emoji 🗺️ por
 // algo que se vea de verdad en cualquier teléfono/fuente.
@@ -1203,14 +1203,20 @@ function renderMisOt(){
     .map(([e,n,c,bg])=>`<div style="background:${bg};border-radius:10px;padding:12px"><div style="font-size:26px;font-weight:700;color:${c}">${cuenta(filas,e)}</div><div style="font-size:12px;color:${c}">${n}</div></div>`).join('')+`</div>`;
   h+=`<div style="font-size:12px;color:var(--text-muted);margin-bottom:14px">${cuenta(filas,'sin')} sin plazo definido</div>`;
   const color={vencida:'#fca5a5',porvencer:'#fcd34d',plazo:'#6ee7b7',sin:'var(--text-muted)'};
-  // Envíos esperando en sucursal de CA: van primero y completos, los sin seguimiento arriba.
-  const enSuc=filas.filter(o=>segEnSucursal(o)).sort((a,b)=>(segVigente(a.workorder_number)-segVigente(b.workorder_number))||(segEnSucursal(b).dias-segEnSucursal(a).dias));
-  if(enSuc.length){
-    h+=`<div style="font-size:15px;font-weight:700;margin:14px 0 8px">🏤 En sucursal CA (${enSuc.length})</div>`;
-    enSuc.forEach(o=>{h+=misotTarjeta(o,color,isAdmin);});
+  // Agenda: lo que hay que controlar va primero; lo vencido arriba.
+  const hoy=segHoy();
+  const agenda=filas.filter(o=>segFechaAgenda(o)).sort((a,b)=>segFechaAgenda(a).localeCompare(segFechaAgenda(b))||b.atraso-a.atraso);
+  if(agenda.length){
+    h+=`<div style="font-size:17px;font-weight:700;margin:14px 0 4px">📅 Mi agenda (${agenda.length})</div>`;
+    [['Vencidas',o=>segFechaAgenda(o)<hoy,'#fca5a5'],['Para hoy',o=>segFechaAgenda(o)===hoy,'#fcd34d'],['Próximas',o=>segFechaAgenda(o)>hoy,'var(--text-muted)']].forEach(([titulo,es,c])=>{
+      const l=agenda.filter(es);
+      if(!l.length)return;
+      h+=`<div style="font-size:14px;font-weight:700;color:${c};margin:10px 0 6px">${titulo} (${l.length})</div>`;
+      l.forEach(o=>{h+=(titulo==='Próximas'?`<div style="font-size:12px;color:var(--text-muted);margin-bottom:2px">Control ${segFecha(segFechaAgenda(o))}</div>`:'')+misotTarjeta(o,color,isAdmin);});
+    });
   }
   MISOT_GRUPOS.forEach(([t,titulo])=>{
-    const l=filas.filter(o=>o.tipo===t&&!segEnSucursal(o)).sort((a,b)=>b.atraso-a.atraso);
+    const l=filas.filter(o=>o.tipo===t&&!segFechaAgenda(o)).sort((a,b)=>b.atraso-a.atraso);
     h+=`<div style="display:flex;justify-content:space-between;margin:14px 0 8px"><div style="font-size:15px;font-weight:700">${titulo} (${l.length})</div><div style="font-size:12px;color:#fca5a5">${cuenta(l,'vencida')} vencidas</div></div>`;
     (_misot.abiertos[t]?l:l.slice(0,3)).forEach(o=>{
       h+=misotTarjeta(o,color,isAdmin);
