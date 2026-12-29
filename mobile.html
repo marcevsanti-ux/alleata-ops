@@ -166,7 +166,7 @@ textarea{width:100%;background:var(--navy-700);border:1px solid var(--border2);c
       <div class="login-logo">
         <img id="loginLogo" src="" alt="Alleata">
         <div class="login-sub">Portal de Operaciones</div>
-        <div class="login-version">v2.17.0 · mobile</div>
+        <div class="login-version">v2.18.0 · mobile</div>
       </div>
       <div class="field"><label class="label">Email</label><input class="input" id="lEmail" type="email" placeholder="usuario@alleata.com" autocomplete="email"></div>
       <div class="field"><label class="label">Contraseña</label><input class="input" id="lPass" type="password" placeholder="••••••••" autocomplete="current-password"></div>
@@ -183,7 +183,7 @@ textarea{width:100%;background:var(--navy-700);border:1px solid var(--border2);c
     <img id="appLogo" src="" alt="Alleata">
     <div class="topbar-title" id="topbarTitle">Operaciones</div>
     <button id="btnSyncRapido" onclick="syncRapido()" title="Actualizar estados desde Salesforce (sin esperar los 10min)" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;padding:4px 6px;line-height:1">🔄</button>
-    <div class="topbar-version" onclick="_tocarVersion()">v2.17.0</div>
+    <div class="topbar-version" onclick="_tocarVersion()">v2.18.0</div>
     <div class="topbar-avatar" id="topbarAvatar" onclick="openDrawer()">?</div>
   </div>
 
@@ -633,6 +633,7 @@ textarea{width:100%;background:var(--navy-700);border:1px solid var(--border2);c
   </div>
 </div>
 
+<script src="seguimiento.js?v=2.18.0"></script>
 <script>
 // Iconos reutilizables — reemplazan el texto plano "WA" y el emoji 🗺️ por
 // algo que se vea de verdad en cualquier teléfono/fuente.
@@ -1128,7 +1129,7 @@ function switchTab(tab){
   if(tab==='misot')loadMisOt();
 }
 
-// ── MIS OT (v2.16.0) ──
+// ── MIS OT (v2.16.0) ── (seguimiento por OT en seguimiento.js)
 // Las reglas (equipo, estados, plazos y feriados) tienen que coincidir con
 // automations/resumenEquipo.js de alleata-agent (resumen de WhatsApp).
 const MISOT_EQUIPO=['Gonzalo Marvaldi','Andres Veyga'];
@@ -1164,17 +1165,28 @@ async function loadMisOt(){
   cont.innerHTML='<div class="card">Cargando...</div>';
   const isAdmin=currentProfile.rol==='admin';
   const{data,error}=await sb.from('sf_workorders')
-    .select('workorder_number,record_type,status,logistica,responsable,cuenta,nombre_comercio,ciudad,sf_created_at')
+    .select('workorder_number,record_type,status,logistica,responsable,cuenta,nombre_comercio,ciudad,sf_created_at,observacion_resumen,contacto_celular,provincia')
     .in('responsable',isAdmin?MISOT_EQUIPO:[currentProfile.nombre])
     .in('status',MISOT_ESTADOS);
   if(error){cont.innerHTML='<div class="card">No se pudieron cargar las OT: '+misotEsc(error.message)+'</div>';return;}
   _misot.filas=(data||[]).map(misotPreparar).filter(o=>o.tipo);
+  await segCargar(_misot.filas);
   renderMisOt();
 }
 
 function misotEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function misotPersona(p){_misot.persona=p;renderMisOt();}
 function misotAbrir(t){_misot.abiertos[t]=!_misot.abiertos[t];renderMisOt();}
+
+function misotTarjeta(o,color,isAdmin){
+  return `<div class="card" style="padding:10px 12px;margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;font-size:14px"><strong>OT ${misotEsc(o.workorder_number.replace(/^0+/,''))}</strong>
+        <span style="font-weight:700;color:${color[o.est]}">${o.lim?o.dias+' / '+o.lim+' días':(o.dias??'—')+' días'}</span></div>
+        <div style="font-size:13px;margin-top:3px">${misotEsc(o.cuenta||o.nombre_comercio||'—')}</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:3px">${misotEsc([o.logistica,o.status,o.ciudad,isAdmin&&!_misot.persona?o.responsable:null].filter(Boolean).join(' · '))}</div>
+        ${segBloque(o)}
+      </div>`;
+}
 
 function renderMisOt(){
   const isAdmin=currentProfile.rol==='admin';
@@ -1191,16 +1203,17 @@ function renderMisOt(){
     .map(([e,n,c,bg])=>`<div style="background:${bg};border-radius:10px;padding:12px"><div style="font-size:26px;font-weight:700;color:${c}">${cuenta(filas,e)}</div><div style="font-size:12px;color:${c}">${n}</div></div>`).join('')+`</div>`;
   h+=`<div style="font-size:12px;color:var(--text-muted);margin-bottom:14px">${cuenta(filas,'sin')} sin plazo definido</div>`;
   const color={vencida:'#fca5a5',porvencer:'#fcd34d',plazo:'#6ee7b7',sin:'var(--text-muted)'};
+  // Envíos esperando en sucursal de CA: van primero y completos, los sin seguimiento arriba.
+  const enSuc=filas.filter(o=>segEnSucursal(o)).sort((a,b)=>(segVigente(a.workorder_number)-segVigente(b.workorder_number))||(segEnSucursal(b).dias-segEnSucursal(a).dias));
+  if(enSuc.length){
+    h+=`<div style="font-size:15px;font-weight:700;margin:14px 0 8px">🏤 En sucursal CA (${enSuc.length})</div>`;
+    enSuc.forEach(o=>{h+=misotTarjeta(o,color,isAdmin);});
+  }
   MISOT_GRUPOS.forEach(([t,titulo])=>{
-    const l=filas.filter(o=>o.tipo===t).sort((a,b)=>b.atraso-a.atraso);
+    const l=filas.filter(o=>o.tipo===t&&!segEnSucursal(o)).sort((a,b)=>b.atraso-a.atraso);
     h+=`<div style="display:flex;justify-content:space-between;margin:14px 0 8px"><div style="font-size:15px;font-weight:700">${titulo} (${l.length})</div><div style="font-size:12px;color:#fca5a5">${cuenta(l,'vencida')} vencidas</div></div>`;
     (_misot.abiertos[t]?l:l.slice(0,3)).forEach(o=>{
-      h+=`<div class="card" style="padding:10px 12px;margin-bottom:8px">
-        <div style="display:flex;justify-content:space-between;font-size:14px"><strong>OT ${misotEsc(o.workorder_number.replace(/^0+/,''))}</strong>
-        <span style="font-weight:700;color:${color[o.est]}">${o.lim?o.dias+' / '+o.lim+' días':(o.dias??'—')+' días'}</span></div>
-        <div style="font-size:13px;margin-top:3px">${misotEsc(o.cuenta||o.nombre_comercio||'—')}</div>
-        <div style="font-size:12px;color:var(--text-muted);margin-top:3px">${misotEsc([o.logistica,o.status,o.ciudad,isAdmin&&!_misot.persona?o.responsable:null].filter(Boolean).join(' · '))}</div>
-      </div>`;
+      h+=misotTarjeta(o,color,isAdmin);
     });
     if(l.length>3)h+=`<button onclick="misotAbrir('${t}')" style="width:100%;min-height:44px;border-radius:10px;border:1px solid var(--border2);background:transparent;color:var(--teal);font-family:'Inter',sans-serif">${_misot.abiertos[t]?'Ver menos':'Ver las '+l.length}</button>`;
   });
