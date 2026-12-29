@@ -1135,6 +1135,7 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
               <option value="admin">Administrador</option>
               <option value="ceo">CEO (solo dashboard, lectura)</option>
               <option value="customer">Customer (solo Desinstalaciones)</option>
+              <option value="sales">Sales (solo los módulos asignados)</option>
             </select>
           </div>
         </div>
@@ -7305,13 +7306,15 @@ function showApp(){
   // Angel pero sobre las OTs de antes del 1/4.
   const isCustomer=currentProfile.rol==='customer';
   window._isCustomerRole=isCustomer;
+  // Rol Sales (29/12): mismo menú acotado que Customer (solo sus módulos asignados); por defecto, Rollout Prioridad 0.
+  const isSales=currentProfile.rol==='sales';
   window._customerVeTodoDesinst = isCustomer && (currentProfile.modulos||[]).includes('desinst-completo');
   // Un customer sin modulos cargados conserva el comportamiento original (solo
   // Desinstalaciones), para no abrirle de golpe SIMs/Envios, que es el default
   // generico de los demas roles.
-  const modulos=currentProfile.modulos||(isCustomer?['desinstalaciones']:['sims','envios','desinstalaciones']);
+  const modulos=currentProfile.modulos||(isCustomer?['desinstalaciones']:isSales?['rollout-vip']:['sims','envios','desinstalaciones']);
   document.getElementById('sideUserName').textContent=nombre;
-  const rolLabel={'admin':'Administrador','logistica':'Logística','operador':'Operador','ceo':'CEO','customer':'Customer'}[currentProfile.rol]||'Operador';
+  const rolLabel={'admin':'Administrador','logistica':'Logística','operador':'Operador','ceo':'CEO','customer':'Customer','sales':'Sales'}[currentProfile.rol]||'Operador';
   document.getElementById('sideUserRole').textContent=rolLabel;
   setTimeout(()=>{ if(window._drawQR) window._drawQR(); },400);
   if(isAdmin){
@@ -7335,7 +7338,7 @@ function showApp(){
   // Vista CEO: sidebar colapsado por defecto — tiene poco contenido (solo
   // Dashboard + Presupuesto), conviene ganar ancho para las cards del dashboard.
   // Mismo criterio para Customer (nav mínimo, un solo módulo real).
-  if(isCeo||isCustomer){
+  if(isCeo||isCustomer||isSales){
     const sbEl=document.getElementById('mainSidebar');
     const mainEl=document.querySelector('.main');
     if(sbEl&&!sbEl.classList.contains('collapsed')){
@@ -7366,7 +7369,7 @@ function showApp(){
   }
   // ── Vista Customer: SOLO Desinstalaciones, nada más en el nav (pedido
   // 26/08) — Rosario/Juan Ignacio no necesitan ver el resto del portal. ──
-  if(isCustomer){
+  if(isCustomer||isSales){
     ['nav-sims','nav-envios','nav-rollout','nav-rollout-piloto','nav-rollout-vip','nav-terminal-trazabilidad','nav-store','nav-recuperadas',
      'nav-ally','nav-distri','nav-ajustes','nav-retencion','nav-terminales','nav-irreparables','nav-insumos','nav-versiones','nav-section-config',
      'nav-napse','nav-churn-producto','nav-hoja-ruta','nav-zonas-amba','nav-indicadores',
@@ -7405,10 +7408,10 @@ function showApp(){
   const navSlaSug=document.getElementById('nav-sla-sugerido');
   if(navSlaSug&&isAdmin)navSlaSug.style.display='flex';
   const navEpsaEnvios=document.getElementById('nav-epsa-envios');
-  if(navEpsaEnvios&&!isCeo&&!isCustomer&&(isAdmin||modulos.includes('epsa-envios')))navEpsaEnvios.style.display='flex';
+  if(navEpsaEnvios&&!isCeo&&!isCustomer&&!isSales&&(isAdmin||modulos.includes('epsa-envios')))navEpsaEnvios.style.display='flex';
   ['sims','envios','desinstalaciones','churn-producto','hoja-ruta','napse','store','recuperadas','rollout','rollout-piloto','rollout-vip','retencion','terminales','terminal-trazabilidad','versiones','irreparables','insumos','zonas-amba'].forEach(mod=>{
     const el=document.getElementById('nav-'+mod);
-    if(el&&!modulos.includes(mod)&&!isAdmin&&!isCeo&&!isCustomer){el.classList.add('locked');el.onclick=null;}
+    if(el&&!modulos.includes(mod)&&!isAdmin&&!isCeo&&!isCustomer&&!isSales){el.classList.add('locked');el.onclick=null;}
   });
   buildDashCards(modulos,isAdmin,isCeo);
   loadConfigSLA(); // cargar config SLA al inicio
@@ -7430,6 +7433,8 @@ function showApp(){
       setTimeout(()=>{ if(typeof dsTabSwitch==='function') dsTabSwitch(window._customerVeTodoDesinst?'gestionops':'backlog'); }, 300);
     }
   }
+
+  if(isSales) goTo(modulos.find(m=>document.getElementById('nav-'+m)) || 'rollout-vip');
 
   // ── Realtime: refrescar módulo activo cuando el sync de Railway actualiza sf_workorders ──
   // FIX parpadeo: los eventos postgres_changes llegan uno POR FILA modificada. Un Full
@@ -7978,6 +7983,7 @@ function editUser(u) {
             <option value="admin">Administrador</option>
             <option value="ceo">CEO (solo dashboard, lectura)</option>
             <option value="customer">Customer (solo Desinstalaciones)</option>
+              <option value="sales">Sales (solo los módulos asignados)</option>
           </select>
         </div>
         <div style="margin-bottom:14px" id="euFiltroResponsableWrap">
