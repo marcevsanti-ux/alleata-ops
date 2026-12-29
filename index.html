@@ -11,7 +11,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>Alleata · Operaciones v4.7.129</title>
+<title>Alleata · Operaciones v4.7.130</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -413,7 +413,7 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
       <a href="#" onclick="doReset()" style="font-size:12px;color:var(--text-muted);text-decoration:none;">¿Olvidaste tu contraseña?</a>
     </div>
     <div style="text-align:center;margin-top:20px;font-family:'JetBrains Mono',monospace;font-size:9px;color:#fff;letter-spacing:1px;opacity:0.7;">
-      v4.7.129 · 29 dic 2026
+      v4.7.130 · 29 dic 2026
     </div>
   </div>
 </div>
@@ -548,7 +548,7 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
     </div>
     <button class="logout-btn" onclick="doLogout()">← Cerrar sesión</button>
     <div style="margin-top:10px;font-family:'JetBrains Mono',monospace;font-size:9px;color:#fff;letter-spacing:1px;opacity:0.7;">
-      v4.7.129 · 29 dic 2026
+      v4.7.130 · 29 dic 2026
     </div>
   </div>
 </nav>
@@ -617,7 +617,7 @@ tr:not(.row-deny):hover td{background:var(--surface2)}
         <div id="sf-sync-summary" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border2);font-size:11px;color:var(--text-muted);"></div>
       </div>
     </div>
-    <div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:#fff;margin-left:12px;opacity:0.7;">v4.7.129</div>
+    <div style="font-family:'JetBrains Mono',monospace;font-size:9px;color:#fff;margin-left:12px;opacity:0.7;">v4.7.130</div>
   </div>
   <div class="content">
 
@@ -5548,7 +5548,7 @@ async function retRunScorer() {
   }
 }
 
-console.log('[Alleata v4.7.129] OK');
+console.log('[Alleata v4.7.130] OK');
 const SUPABASE_URL='https://njkstpfmcfhqxdadqbdy.supabase.co';
 const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5qa3N0cGZtY2ZocXhkYWRxYmR5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxNTkxMTksImV4cCI6MjA4ODczNTExOX0.7T0cZz1aGTWQZsjy7zeWsRWeG1SLw9y8cPK6RGVG8BA';
 const GEMINI_PROXY='https://njkstpfmcfhqxdadqbdy.supabase.co/functions/v1/gemini-proxy';
@@ -6369,7 +6369,28 @@ async function nfRenderReglas() {
       <td style="font-size:11px">${nfEsc(nomPl[r.plantilla_id] || '—')}</td>
       <td style="font-size:11px">${nfEsc((r.destinatarios || []).join(', '))}</td>
       <td>${r.activo ? '<span class="badge badge-green">sí</span>' : '<span class="badge badge-red">no</span>'}</td>
-      <td>${nfAcciones('notif_reglas', r.id, r.activo)}</td></tr>`), 'Todavía no hay reglas.')}`;
+      <td>${r.evento === 'rollout_vip_semanal' ? '<button class="btn btn-sm" style="margin-bottom:6px;white-space:nowrap" onclick="nfPruebaRollout(this)">✉ Enviarme una prueba</button>' : ''}${nfAcciones('notif_reglas', r.id, r.activo)}</td></tr>`), 'Todavía no hay reglas.')}`;
+}
+
+// Manda el mail de Rollout Prioridad 0 solo a la casilla que se indique (sin destinatarios ni copias de la regla).
+async function nfPruebaRollout(boton) {
+  let previa = '';
+  try { previa = localStorage.getItem('nfMailPrueba') || ''; } catch (e) {}
+  const mail = (prompt('¿A qué casilla mando la prueba?', previa || currentUser?.email || '') || '').trim();
+  if (!mail) return;
+  boton.disabled = true;
+  showToastPortal('Armando y enviando la prueba...');
+  try {
+    const res = await railwayFetch('/automations/notificaciones/rollout-vip/enviar-prueba', { method: 'POST', body: JSON.stringify({ to: [mail] }) });
+    const r = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(r.error || 'HTTP ' + res.status);
+    try { localStorage.setItem('nfMailPrueba', mail); } catch (e) {}
+    showToastPortal('✓ Prueba enviada a ' + mail);
+  } catch (e) {
+    showToastPortal('⛔ ' + (e.message || e));
+    console.error('[Notificaciones] prueba', e);
+  }
+  boton.disabled = false;
 }
 
 // ── Plantillas ──
