@@ -7,8 +7,9 @@ let segPintar=()=>renderMisOt();
 const segEsc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Mismos feriados que MIS OT.
 const SEG_FERIADOS=['2026-10-12','2026-11-09','2026-11-23','2026-12-08','2026-12-25','2027-01-01','2027-02-08','2027-02-09','2027-03-24','2027-03-26','2027-04-02','2027-05-25','2027-06-21','2027-07-09','2027-08-16','2027-10-11','2027-12-08'];
-function segHabil(n){
-  const d=new Date(segHoy()+'T00:00:00Z');
+const segHabil=n=>segSumarHabiles(segHoy(),n);
+function segSumarHabiles(desde,n){
+  const d=new Date(desde+'T00:00:00Z');
   while(n>0){d.setUTCDate(d.getUTCDate()+1);const w=d.getUTCDay();if(w!==0&&w!==6&&!SEG_FERIADOS.includes(d.toISOString().slice(0,10)))n--;}
   return d.toISOString().slice(0,10);
 }
@@ -46,7 +47,16 @@ function segEnSucursal(o){
   if(!m||!segSinAcentos(lineas[0]).includes('EN ESPERA EN SUCURSAL'))return null;
   const planta=(lineas.find(l=>l.startsWith('📍'))||'').replace(/^📍\s*/u,'');
   const dias=Math.max(0,Math.round((Date.parse(segHoy())-Date.parse(`${m[3]}-${m[2]}-${m[1]}`))/86400000));
-  return {planta,dias};
+  return {planta,dias,vence:segSumarHabiles(`${m[3]}-${m[2]}-${m[1]}`,4)};
+}
+// Correo retiene el envío 4 días hábiles en sucursal (respuesta de CA, 30/12). No cuenta el día de llegada.
+function segPlazo(o){
+  const s=segEnSucursal(o);
+  if(!s)return null;
+  const hoy=segHoy();
+  if(s.vence<hoy)return {color:'#fca5a5',texto:`⚠️ Plazo vencido el ${segFecha(s.vence)}`};
+  if(s.vence===hoy)return {color:'#fca5a5',texto:'⚠️ Hoy es el último día para retirar'};
+  return {color:'#fdba74',texto:`⏳ Retirar hasta el ${segFecha(s.vence)}`};
 }
 const segNombrePlanta=p=>segSinAcentos(p).replace(/\b(OAM|CDD|CTP|CLOG|CDP|CT|SUC)\b/g,' ').replace(/[.,\/-]/g,' ').replace(/\s+/g,' ').trim();
 const segVigente=ot=>{const h=_seg.hist[ot];return !!h&&h[0].proximo_control>=segHoy();};
@@ -107,7 +117,7 @@ function segDatos(o){
   const dias=o.fecha_entrada_proceso?Math.floor((Date.now()-Date.parse(o.fecha_entrada_proceso))/86400000):null;
   let h=`<div style="${caja}">📞 Contacto: ${segLink(o.contacto_celular)}<br>🚚 ${e(o.logistica||'Sin logística')}${o.tracking_envio?'<br>📦 Tracking: <span style="user-select:all">'+e(o.tracking_envio)+'</span>':''}${esCA?'<br>✅ Estado CA: '+e(estado||'sin datos de seguimiento'):''}${dias!==null?'<br>📊 Días activa: '+dias:''}</div>`;
   if(enSuc){
-    h+=`<div style="${caja}">🏤 <strong>Retirar en: Sucursal ${e(s?s.name:enSuc.planta||'sin identificar')}</strong>${s?`<br>📍 ${e(segDireccion(s))}<br>🕘 ${e(segHorario(s.hours)||'sin horario')}<br>📞 ${segLink(s.phone)}`:''}</div>`;
+    h+=`<div style="${caja}">🏤 <strong>Retirar en: Sucursal ${e(s?s.name:enSuc.planta||'sin identificar')}</strong>${s?`<br>📍 ${e(segDireccion(s))}<br>🕘 ${e(segHorario(s.hours)||'sin horario')}<br>📞 ${segLink(s.phone)}`:''}<br><strong style="color:${segPlazo(o).color}">${segPlazo(o).texto}</strong></div>`;
   }
   return h;
 }
