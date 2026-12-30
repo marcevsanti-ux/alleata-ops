@@ -1,7 +1,7 @@
 // Seguimiento y agenda de OT por responsable. Lo usan MIS OT (mobile.html) y la agenda del portal (agenda.js).
 // Usa sb y currentProfile; cada pantalla define segPintar.
 const SEG_RESULTADOS={avisado:'Está en sucursal, avisé',no_atiende:'No atiende',no_esta:'Ya no está',otro:'Otro'};
-let _seg={hist:{},suc:{},abierta:null,resultado:'',nota:'',fecha:'',guardando:false,error:''};
+let _seg={hist:{},suc:{},ot:{},copiado:null,abierta:null,resultado:'',nota:'',fecha:'',guardando:false,error:''};
 
 let segPintar=()=>renderMisOt();
 const segEsc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -14,6 +14,25 @@ function segHabil(n){
 }
 // Fecha en la que una OT abierta aparece en la agenda: el próximo control cargado; sin seguimiento, hoy si espera en sucursal.
 const segFechaAgenda=o=>_seg.hist[o.workorder_number]?_seg.hist[o.workorder_number][0].proximo_control:segEnSucursal(o)?segHoy():null;
+// Qué se gestionó (aparte de cuándo hay que volver). orden: menor = más prioridad.
+function segEstado(o){
+  const h=_seg.hist[o.workorder_number]||[],ult=h[0],aviso=h.find(x=>x.resultado==='avisado');
+  if(!ult)return {orden:1,color:'#fca5a5',texto:'● Pendiente de contacto'};
+  if(ult.resultado==='avisado')return {orden:3,color:'#93c5fd',texto:`✓ Avisado ${segFecha(ult.created_at)} · esperando retiro`};
+  const previo=aviso?` · avisado el ${segFecha(aviso.created_at)}`:'';
+  if(ult.resultado==='no_atiende')return {orden:2,color:'#fdba74',texto:`↻ Reintentar · ${h.length} ${h.length===1?'intento':'intentos'}${previo}`};
+  return {orden:2,color:'#fdba74',texto:`↻ ${SEG_RESULTADOS[ult.resultado]} · ${segFecha(ult.created_at)}${previo}`};
+}
+const segMomento=f=>new Date(f).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Argentina/Buenos_Aires'}).replace(',','');
+const segRenglon=x=>`${segMomento(x.created_at)} · ${x.autor} · ${SEG_RESULTADOS[x.resultado]}${x.nota?' · "'+x.nota+'"':''}`;
+// Resumen para pegarle a Sales como evidencia de la gestión.
+async function segCopiar(ot){
+  const c=_seg.ot[ot]||{},h=[...(_seg.hist[ot]||[])].reverse();
+  const texto=[`Gestión OT ${String(ot).replace(/^0+/,'')} · ${String(c.cuenta||c.nombre_comercio||'').replace(/ - SUC.*$/,'').trim()}`,
+    c.tracking_envio?`Tracking: ${c.tracking_envio}`:null,...h.map(segRenglon),h.length?`Próximo control: ${segFecha(h[h.length-1].proximo_control)}`:null].filter(Boolean).join('\n');
+  try{await navigator.clipboard.writeText(texto);_seg.copiado=ot;segPintar();}
+  catch(e){prompt('Copiá el texto:',texto);}
+}
 function segAgendar(n){_seg.fecha=segHabil(n);_seg.error='';segPintar();}
 const segSinAcentos=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
 const segHoy=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'});
@@ -34,7 +53,7 @@ const segVigente=ot=>{const h=_seg.hist[ot];return !!h&&h[0].proximo_control>=se
 
 async function segCargar(filas){
   const ots=filas.map(o=>o.workorder_number);
-  _seg.hist={};_seg.suc={};
+  _seg.hist={};_seg.suc={};_seg.ot=Object.fromEntries(filas.map(o=>[o.workorder_number,o]));
   if(!ots.length)return;
   const{data,error}=await sb.from('seguimientos_ot').select('workorder_number,created_at,autor,resultado,nota,proximo_control')
     .in('workorder_number',ots).order('created_at',{ascending:false});
@@ -58,7 +77,7 @@ function segHorario(h){
   const semana=habiles.every(x=>x===habiles[0])?habiles[0]&&'Lun a Vie '+habiles[0]:dia('monday')&&'Lun '+dia('monday')+' (otros días pueden variar)';
   return [semana,dia('saturday')&&'Sáb '+dia('saturday')].filter(Boolean).join(', ');
 }
-function segAbrir(ot){_seg.abierta=_seg.abierta===ot?null:ot;_seg.resultado='';_seg.nota='';_seg.fecha='';_seg.error='';segPintar();}
+function segAbrir(ot){_seg.copiado=null;_seg.abierta=_seg.abierta===ot?null:ot;_seg.resultado='';_seg.nota='';_seg.fecha='';_seg.error='';segPintar();}
 function segElegir(r){_seg.resultado=r;_seg.error='';segPintar();}
 
 async function segGuardar(ot){
@@ -98,11 +117,9 @@ function segBloque(o){
   const ot=o.workorder_number,e=segEsc,enSuc=segEnSucursal(o),hist=_seg.hist[ot]||[],ult=hist[0];
   const btn="flex:1;min-height:44px;border-radius:10px;border:1px solid var(--border2);background:transparent;color:var(--teal);font-family:'Inter',sans-serif;display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:13px";
   let h='';
-  if(enSuc){
-    const ok=segVigente(ot);
-    h+=`<div style="margin-top:6px;font-size:12px;font-weight:700;color:${ok?'#6ee7b7':'#fca5a5'}">🏤 ${enSuc.dias} días en sucursal · ${ok?'con seguimiento':'sin seguimiento vigente'}</div>`;
-  }
-  if(ult)h+=`<div style="margin-top:4px;font-size:12px;color:var(--text-muted)">${hist.length} seguimiento${hist.length>1?'s':''} · último ${segFecha(ult.created_at)}: ${e(SEG_RESULTADOS[ult.resultado])} · control ${segFecha(ult.proximo_control)}</div>`;
+  const est=segEstado(o);
+  if(enSuc||ult)h+=`<div style="margin-top:6px;font-size:12px;font-weight:700;color:${est.color}">${e(est.texto)}${enSuc?` · 🏤 ${enSuc.dias} ${enSuc.dias===1?'día':'días'} en sucursal`:''}</div>`;
+  if(ult)h+=`<div style="margin-top:4px;font-size:12px;color:var(--text-muted)">Próximo control: ${segFecha(ult.proximo_control)}${ult.proximo_control<segHoy()?' (vencido)':''}</div>`;
   h=segDatos(o)+h;
   h+=`<button onclick="segAbrir('${e(ot)}')" style="${btn};width:100%;margin-top:8px">${_seg.abierta===ot?'Cerrar':'Seguimiento'}</button>`;
   if(_seg.abierta!==ot)return h;
@@ -116,6 +133,9 @@ function segBloque(o){
   h+=`<label style="display:block;font-size:12px;margin-top:8px">Próximo control<input type="date" min="${segHoy()}" value="${e(_seg.fecha)}" onchange="_seg.fecha=this.value" style="${campo}"></label>`;
   if(_seg.error)h+=`<div role="alert" style="font-size:12px;color:#fca5a5;margin-top:6px">${e(_seg.error)}</div>`;
   h+=`<button onclick="segGuardar('${e(ot)}')" style="${btn};width:100%;margin-top:10px;background:var(--teal);color:#fff;font-weight:700">Guardar seguimiento</button>`;
-  if(hist.length)h+=`<div style="margin-top:10px;border-top:1px solid var(--border2);padding-top:8px;font-size:12px;color:var(--text-muted)">${hist.map(x=>`${segFecha(x.created_at)} · ${e(x.autor)} · ${e(SEG_RESULTADOS[x.resultado])}${x.nota?' · '+e(x.nota):''}`).join('<br>')}</div>`;
+  if(hist.length){
+    h+=`<div style="margin-top:10px;border-top:1px solid var(--border2);padding-top:8px;font-size:12px"><div style="font-weight:700;margin-bottom:4px">Gestión realizada</div>${hist.map(x=>`<div style="border-left:2px solid var(--border2);padding:0 0 6px 8px;color:var(--text-muted)">${e(segRenglon(x))}</div>`).join('')}</div>`;
+    h+=`<button onclick="segCopiar('${e(ot)}')" style="${btn};width:100%;margin-top:4px">${_seg.copiado===ot?'✓ Copiado':'Copiar gestión'}</button>`;
+  }
   return h;
 }
