@@ -39,10 +39,10 @@
     const hoy=segHoy(),admin=currentProfile.rol==='admin';
     const agenda=st.filas.filter(o=>(!st.quien||o.responsable===st.quien)&&segFechaAgenda(o));
     const boton=(attr,txt,activo,label)=>`<button type="button" ${attr} ${label?`aria-label="${label}"`:''} style="min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--border2);background:${activo?'var(--teal)':'var(--surface)'};color:${activo?'#06251c':'var(--text)'};font:700 13px 'Inter',sans-serif;cursor:pointer">${txt}</button>`;
-    const item=(o,tono,extra)=>`<button type="button" data-ot="${segEsc(o.workorder_number)}" style="display:block;width:100%;text-align:left;margin-bottom:6px;padding:7px 8px;border-radius:8px;cursor:pointer;font:12px 'Inter',sans-serif;color:var(--text);background:${tono};border:2px solid ${_seg.abierta===o.workorder_number?'var(--teal)':'transparent'}"><strong>${segEsc(cliente(o))}</strong><br>OT ${segEsc(numero(o))}${segEnSucursal(o)?' · 🏤 '+segEnSucursal(o).dias+' d':''}<br>📞 ${segEsc(o.contacto_celular||'sin teléfono')}${segEnSucursal(o)?'<br>Suc. '+segEsc(_seg.suc[o.workorder_number]?.name||segEnSucursal(o).planta):''}<br><span style="color:var(--text-muted)">${segEsc([admin&&!st.quien?CORTO[o.responsable]:null,extra||((_seg.hist[o.workorder_number]||[]).length+1)+'.º contacto'].filter(Boolean).join(' · '))}</span></button>`;
+    const item=(o,tono,extra)=>`<button type="button" data-ot="${segEsc(o.workorder_number)}" style="display:block;width:100%;text-align:left;margin-bottom:6px;padding:7px 8px;border-radius:8px;cursor:pointer;font:12px 'Inter',sans-serif;color:var(--text);background:${tono};border:2px solid ${_seg.abierta===o.workorder_number?'var(--teal)':'transparent'};border-left:4px solid ${segEstado(o).color}"><strong>${segEsc(cliente(o))}</strong><br><span style="font-weight:700;color:${segEstado(o).color}">${segEsc(segEstado(o).texto)}</span><br>OT ${segEsc(numero(o))}${segEnSucursal(o)?' · 🏤 '+segEnSucursal(o).dias+' d':''}<br>📞 ${segEsc(o.contacto_celular||'sin teléfono')}${segEnSucursal(o)?'<br>Suc. '+segEsc(_seg.suc[o.workorder_number]?.name||segEnSucursal(o).planta):''}<br><span style="color:var(--text-muted)">${segEsc([admin&&!st.quien?CORTO[o.responsable]:null,extra].filter(Boolean).join(' · '))}</span></button>`;
     const lun=lunes(st.semana);
     const dias=DIAS.map((n,i)=>{const d=new Date(lun);d.setUTCDate(d.getUTCDate()+i);return {n,f:d.toISOString().slice(0,10)};});
-    const vencidas=agenda.filter(o=>segFechaAgenda(o)<hoy).sort((a,b)=>segFechaAgenda(a).localeCompare(segFechaAgenda(b)));
+    const vencidas=agenda.filter(o=>segFechaAgenda(o)<hoy).sort((a,b)=>segEstado(a).orden-segEstado(b).orden||segFechaAgenda(a).localeCompare(segFechaAgenda(b)));
 
     let h=`<div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:18px;color:var(--text)">
       <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:12px">
@@ -53,7 +53,7 @@
       vencidas.map(o=>item(o,'rgba(239,68,68,.18)','era el '+segFecha(segFechaAgenda(o)))).join('')+`</div>`;
     h+=`<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:8px">`+
       dias.map(d=>{
-        const l=d.f<hoy?[]:agenda.filter(o=>segFechaAgenda(o)===d.f);
+        const l=d.f<hoy?[]:agenda.filter(o=>segFechaAgenda(o)===d.f).sort((a,b)=>segEstado(a).orden-segEstado(b).orden);
         return `<div style="background:var(--surface2);border-radius:10px;padding:8px;min-height:120px;border:1px solid ${d.f===hoy?'var(--teal)':'transparent'}"><div style="font-size:12px;font-weight:700;margin-bottom:8px">${d.n} ${segFecha(d.f)}${d.f===hoy?' · hoy':''}${l.length?' ('+l.length+')':''}</div>`+
           l.map(o=>item(o,d.f===hoy?'rgba(245,158,11,.18)':'var(--surface)')).join('')+`</div>`;
       }).join('')+`</div></div>`;
